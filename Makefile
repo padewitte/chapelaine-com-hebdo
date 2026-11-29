@@ -15,11 +15,14 @@ DATE_SESSION  := $(shell date '+%Y-%m-%d_%Hh%M')
 MODELE        := claude
 
 # ── Fichiers attendus dans le projet ──────────────────────────────
-FICHIERS_REQUIS := index.html css/style.css js/app.js
+FICHIERS_REQUIS := index.html css/style.css js/app.js biome.json
+
+# ── Outils CLI requis (binaire:formule_brew) ──────────────────────
+OUTILS_REQUIS := git:git python3:python3 openspec:openspec biome:biome gh:gh
 
 # ── Cibles déclarées (pas de fichiers correspondants) ─────────────
-.PHONY: help servir verifier session worktree-creer worktree-supprimer \
-        openspec-verifier nettoyer
+.PHONY: help prepare preparer servir verifier lint formater session \
+        worktree-creer worktree-supprimer openspec-verifier nettoyer
 
 # ══════════════════════════════════════════════════════════════════
 # Aide — cible par défaut
@@ -30,8 +33,11 @@ help:
 	@echo "║       🤾 Super Chapelaine — Outils de gestion            ║"
 	@echo "╠════════════════════════════════════════════════════════════╣"
 	@echo "║                                                          ║"
+	@echo "║  make prepare               — Installer les outils (brew) ║"
 	@echo "║  make servir                — Serveur local (:$(PORT))      ║"
-	@echo "║  make verifier              — Vérifier la structure      ║"
+	@echo "║  make verifier              — Vérifier structure & lint  ║"
+	@echo "║  make lint                  — Contrôler le code (Biome)  ║"
+	@echo "║  make formater              — Formater le code (Biome)   ║"
 	@echo "║  make session               — Nouvelle session IA        ║"
 	@echo "║  make worktree-creer NOM=x  — Créer un worktree git     ║"
 	@echo "║  make worktree-supprimer NOM=x — Supprimer un worktree  ║"
@@ -40,6 +46,46 @@ help:
 	@echo "║                                                          ║"
 	@echo "╚════════════════════════════════════════════════════════════╝"
 	@echo ""
+
+# ══════════════════════════════════════════════════════════════════
+# Prepare — vérifier et installer les outils requis via Homebrew
+# ══════════════════════════════════════════════════════════════════
+preparer: prepare
+
+prepare:
+	@echo "🛠️  Vérification et préparation des outils requis…"
+	@echo ""
+	@ERREURS=0; \
+	for entree in $(OUTILS_REQUIS); do \
+		BINAIRE="$${entree%%:*}"; \
+		FORMULE="$${entree##*:}"; \
+		if command -v "$$BINAIRE" >/dev/null 2>&1; then \
+			VERSION=$$("$$BINAIRE" --version 2>/dev/null | head -n 1 || echo "installé"); \
+			echo "  ✅  $$BINAIRE déjà présent ($$VERSION)"; \
+		else \
+			echo "  📦  $$BINAIRE non trouvé — installation via Homebrew (brew install $$FORMULE)…"; \
+			if ! command -v brew >/dev/null 2>&1; then \
+				echo "  ❌  Homebrew (brew) n'est pas installé dans le PATH."; \
+				echo "     Installez Homebrew : /bin/bash -c \"\$$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)\""; \
+				exit 1; \
+			fi; \
+			if HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install "$$FORMULE"; then \
+				VERSION=$$("$$BINAIRE" --version 2>/dev/null | head -n 1 || echo "installé"); \
+				echo "  ✅  $$BINAIRE installé avec succès ($$VERSION)"; \
+			else \
+				echo "  ❌  Échec de l'installation de $$BINAIRE (brew install $$FORMULE)"; \
+				ERREURS=$$((ERREURS + 1)); \
+			fi; \
+		fi; \
+	done; \
+	echo ""; \
+	if [ $$ERREURS -eq 0 ]; then \
+		echo "  🎉 Tous les outils requis sont installés et opérationnels !"; \
+	else \
+		echo "  ⚠️  $$ERREURS outil(s) n'ont pas pu être installés."; \
+		exit 1; \
+	fi; \
+	echo ""
 
 # ══════════════════════════════════════════════════════════════════
 # Serveur — lancer un serveur HTTP local pour le développement
@@ -52,10 +98,31 @@ servir:
 	@python3 -m http.server $(PORT)
 
 # ══════════════════════════════════════════════════════════════════
-# Vérifier — contrôler que la structure du projet est correcte
+# Lint & Formater — contrôle et formatage du code via Biome
+# ══════════════════════════════════════════════════════════════════
+lint:
+	@echo "🔍 Contrôle de la qualité du code (Biome)…"
+	@if command -v biome >/dev/null 2>&1; then \
+		biome lint js/ css/ && echo "  ✅  Aucun problème détecté par Biome."; \
+	else \
+		echo "  ❌  CLI biome non trouvé dans le PATH. Exécutez 'make prepare'."; \
+		exit 1; \
+	fi
+
+formater:
+	@echo "✨ Formatage automatique du code (Biome)…"
+	@if command -v biome >/dev/null 2>&1; then \
+		biome format --write js/ css/ && echo "  ✅  Code formaté avec succès."; \
+	else \
+		echo "  ❌  CLI biome non trouvé dans le PATH. Exécutez 'make prepare'."; \
+		exit 1; \
+	fi
+
+# ══════════════════════════════════════════════════════════════════
+# Vérifier — contrôler que la structure et le code sont conformes
 # ══════════════════════════════════════════════════════════════════
 verifier:
-	@echo "🔍 Vérification de la structure du projet…"
+	@echo "🔍 Vérification de la structure et de la qualité du projet…"
 	@echo ""
 	@ERREURS=0; \
 	for fichier in $(FICHIERS_REQUIS); do \
@@ -79,10 +146,24 @@ verifier:
 		echo "  ⚠️   Répertoire sessions absent (make session le créera)"; \
 	fi; \
 	echo ""; \
+	if command -v biome >/dev/null 2>&1; then \
+		echo "📋 Contrôle du code source avec Biome :"; \
+		if biome lint js/ css/; then \
+			echo "  ✅  Linter Biome : aucune anomalie"; \
+		else \
+			echo "  ❌  Linter Biome : anomalies détectées"; \
+			ERREURS=$$((ERREURS + 1)); \
+		fi; \
+	else \
+		echo "  ❌  CLI biome non trouvé dans le PATH (exécutez 'make prepare')"; \
+		ERREURS=$$((ERREURS + 1)); \
+	fi; \
+	echo ""; \
 	if [ $$ERREURS -eq 0 ]; then \
 		echo "  🎉 Tout est en ordre !"; \
 	else \
 		echo "  ⚠️  $$ERREURS problème(s) détecté(s)."; \
+		exit 1; \
 	fi; \
 	echo ""
 

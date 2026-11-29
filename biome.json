@@ -1,0 +1,52 @@
+{
+  "files": {
+    "includes": ["js/**/*.js", "css/**/*.css"]
+  },
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 120
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "single",
+      "semicolons": "always"
+    },
+    "globals": ["html2canvas", "google", "PizZip", "docxtemplater", "JSZip", "saveAs"]
+  },
+  "css": {
+    "formatter": {
+      "enabled": true
+    },
+    "linter": {
+      "enabled": true
+    }
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      "complexity": {
+        "useLiteralKeys": "off",
+        "noUselessContinue": "off",
+        "noUselessEscapeInRegex": "off",
+        "noImportantStyles": "off"
+      },
+      "correctness": {
+        "useParseIntRadix": "off"
+      },
+      "style": {
+        "useTemplate": "off",
+        "noDescendingSpecificity": "off"
+      },
+      "suspicious": {
+        "useIterableCallbackReturn": "off",
+        "noGlobalIsNan": "off"
+      },
+      "a11y": {
+        "useGenericFontNames": "off"
+      }
+    }
+  }
+}

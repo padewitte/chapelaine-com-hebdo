@@ -247,7 +247,8 @@ export { extraireLicencies };
 ## Makefile
 
 Un `Makefile` est maintenu à la racine du projet. Il contient :
-- Les commandes de développement (`make servir`, `make verifier`)
+- La préparation automatique de l'environnement (`make prepare` / `make preparer`) qui vérifie et installe via Homebrew (`brew install`) les outils CLI requis (`git`, `python3`, `openspec`, `biome`, `gh`)
+- Les commandes de développement et de qualité (`make servir`, `make verifier`, `make lint`, `make formater` via le linter autonome **Biome** configuré dans `biome.json`)
 - La vérification de configuration OpenSpec (`make openspec-verifier`)
 - La gestion des sessions IA et worktrees git
 

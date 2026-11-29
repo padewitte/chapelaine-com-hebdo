@@ -138,6 +138,7 @@ Chaque module et capacité du code source est couvert par une spécification pri
 | Capacité OpenSpec | Fichier de spécification | Modules sources couverts |
 |---|---|---|
 | `plateforme/navigation-spa` | `openspec/specs/plateforme/navigation-spa/spec.md` | `index.html`, `js/app.js`, `css/style.css` |
+| `plateforme/qualite-et-outillage` | `openspec/specs/plateforme/qualite-et-outillage/spec.md` | `Makefile`, `biome.json` |
 | `attestation/generation-attestations` | `openspec/specs/attestation/generation-attestations/spec.md` | `js/attestation/attestation-app.js`, `csv-licencies-parser.js`, `calcul-tarif.js`, `generateur-docx.js` |
 | `com-hebdo/import-et-semaines` | `openspec/specs/com-hebdo/import-et-semaines/spec.md` | `js/com-hebdo/csv-parser.js`, `data-extractor.js`, `com-hebdo-app.js` |
 | `com-hebdo/resolution-equipes` | `openspec/specs/com-hebdo/resolution-equipes/spec.md` | `js/com-hebdo/competitions.js`, `data-cleaner.js`, `visuel-renderer.js` |

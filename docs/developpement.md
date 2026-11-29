@@ -240,13 +240,16 @@ Cette commande contrôle :
 
 ## Commandes utiles
 
-| Commande                           | Description                        |
-|------------------------------------|------------------------------------|
-| `make help`                        | Afficher l'aide                    |
-| `make servir`                      | Lancer le serveur local            |
-| `make verifier`                    | Vérifier la structure du projet    |
-| `make session`                     | Créer une session IA               |
-| `make worktree-creer NOM=x`       | Créer un worktree                  |
-| `make worktree-supprimer NOM=x`   | Supprimer un worktree              |
-| `make openspec-verifier`          | Vérifier la configuration OpenSpec |
-| `make nettoyer`                    | Nettoyer les fichiers temporaires  |
+| Commande                           | Description                                             |
+|------------------------------------|---------------------------------------------------------|
+| `make help`                        | Afficher l'aide                                         |
+| `make prepare`                     | Vérifier et installer les outils requis via Homebrew    |
+| `make servir`                      | Lancer le serveur local                                 |
+| `make verifier`                    | Vérifier la structure du projet et le linter Biome      |
+| `make lint`                        | Contrôler la qualité du code JS/CSS avec Biome          |
+| `make formater`                    | Formater automatiquement le code JS/CSS avec Biome      |
+| `make session`                     | Créer une session IA                                    |
+| `make worktree-creer NOM=x`       | Créer un worktree                                       |
+| `make worktree-supprimer NOM=x`   | Supprimer un worktree                                   |
+| `make openspec-verifier`          | Vérifier la configuration OpenSpec                      |
+| `make nettoyer`                    | Nettoyer les fichiers temporaires                       |
