@@ -1,32 +1,38 @@
 schema: spec-driven
 
-# Project context (optional)
-# Add only constraints that should guide OpenSpec artifacts and workflows.
-# Include constraints an agent cannot infer by reading the code.
-# Keep general project documentation and discoverable codebase facts out.
-# Example:
-#   context: |
-#     Designs and tasks must cover Windows, macOS, and Linux
-#     Write all artifacts in Spanish
+context: |
+  Super Chapelaine est une application web statique mono-page (SPA) regroupant les outils de gestion du club de handball La Chapelaine (et de ses partenaires de l'alliance Portes de l'Erdre / Porterie / HBC Gesvres).
+  Contraintes architecturales et techniques impératives :
+  - JavaScript Vanilla (ES Modules natifs dans le navigateur via `import`/`export`), HTML5 déclaratif dans `index.html` et CSS natif dans `css/style.css` (avec variables `:root`).
+  - Zéro backend, zéro base de données, zéro bundler/transpileur (interdiction de `package.json`, `node_modules`, Webpack, Vite, TypeScript, React/Vue).
+  - Hébergement statique sur GitHub Pages ; bibliothèques tierces chargées exclusivement via CDN (`html2canvas`, Google Identity Services, `PizZip`, `Docxtemplater`, `JSZip`, `FileSaver`).
+  - Découpage modulaire : chaque outil réside dans `js/<module>/`, expose une fonction d'initialisation appelée par `js/app.js` et gère son conteneur `#module-<nom>` dans `index.html`.
+  - Conventions CSV GestHand : séparateur point-virgule `;`, encodage `UTF-8`, distinction entre fichiers de type `programme` et `resultat` (présence de `sc rec` ou `fdme`).
+  - Langue française obligatoire partout : code (variables, fonctions, constantes, commentaires), interface utilisateur, documentation, commits et artefacts OpenSpec.
+  - Simplicité et refus des contournements artificiels dans le code applicatif (pas de paramètres `?v=` de cache-busting sur les imports ES6).
+  - Workflow Git : ne jamais pousser directement sur `main` ; passer par une branche dédiée et une Pull Request, avec enregistrement de la session dans `.sessions/`.
 
-# Per-artifact rules (optional)
-# Add custom rules for specific artifacts.
-# Example:
-#   rules:
-#     proposal:
-#       - Keep proposals under 500 words
-#       - Always state what is out of scope
-#     tasks:
-#       - Break tasks into chunks of max 2 hours
+rules:
+  proposal:
+    - Rédiger l'intégralité de la proposition en français.
+    - Identifier précisément les capacités impactées selon l'arborescence `<domaine>/<capacite>` (ex. `plateforme/navigation-spa`, `attestation/generation-attestations`, `com-hebdo/...`, `frais-km/...`).
+    - Vérifier que les changements proposés respectent l'architecture 100 % côté client sans backend ni étape de build.
+  specs:
+    - Rédiger les exigences et scénarios en français tout en conservant les mots-clés normatifs OpenSpec (`SHALL`, `MUST`, `WHEN`, `THEN`).
+    - Maintenir le texte descriptif de chaque exigence (`### Requirement:`) sous la limite de 500 caractères afin de garantir la conformité avec `openspec validate --strict`.
+    - Décrire uniquement le comportement observable et les contrats fonctionnels, sans figer les détails d'implémentation internes.
+  design:
+    - Rédiger la conception en français en privilégiant les standards natifs du navigateur (ES Modules, DOM, CSS natif).
+    - Documenter les stratégies de repli hors-ligne lorsqu'une fonctionnalité interagit avec un service externe (API Adresse, Google Sheets, CDN).
+  tasks:
+    - Rédiger les tâches en français avec un critère de vérification explicite pour chaque case à cocher.
+    - Inclure systématiquement la mise à jour de la documentation (`docs/`, `README.md`, `AGENTS.md`) lorsque l'architecture ou le comportement évolue.
+    - Terminer par la validation via `make verifier` et `make openspec-verifier`.
 
-# Per-operation guidance (optional)
-# Add advisory guidance for how apply and archive work should be conducted.
-# This is separate from artifact rules above.
-# Example:
-#   operations:
-#     apply:
-#       guidance:
-#         - Keep test summaries concise
-#     archive:
-#       guidance:
-#         - Summarize the archive outcome before finishing
+operations:
+  apply:
+    guidance:
+      - Respecter le style de code du projet (indentation 2 espaces, guillemets simples, points-virgules obligatoires, identifiants en français).
+  archive:
+    guidance:
+      - Vérifier que `openspec validate --all --strict` et `make openspec-verifier` réussissent après synchronisation des spécifications principales.
