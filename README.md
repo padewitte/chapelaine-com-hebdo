@@ -17,12 +17,15 @@ de handball **La Chapelaine**.
 Aucun build, aucune installation. Ouvrir `index.html` dans un navigateur :
 
 ```bash
+# Préparer l'environnement (installe les outils CLI requis via Homebrew si absents)
+make prepare
+
 # Avec un serveur local (recommandé)
 make servir
 # → http://localhost:8080
 
-# Ou simplement ouvrir le fichier
-open index.html
+# Contrôler la structure et le code (linter Biome)
+make verifier
 ```
 
 ## Technologies
