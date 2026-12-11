@@ -26,7 +26,7 @@ flowchart TD
     APP --> MOD_ASS["Module Assistance 🔜<br/>js/assistance/"]
 
     MOD_ATT --> RES_ATT["ressources/attestation-de-paiement/<br/>Tarifs CSV & Modèles DOCX"]
-    MOD_COM --> FIXTURES["matchs/<br/>Exports CSV GestHand (tests)"]
+    MOD_COM --> FIXTURES["assets/csv/<br/>Exports CSV GestHand"]
     MOD_FRM --> RES_FKM["ressources/frais-km/<br/>Modèle DOCX abandon de frais"]
 
     style ENTREE fill:#f96,stroke:#333,color:#fff
@@ -191,7 +191,7 @@ super-chapelaine/
 │   ├── modele-attestation-de-paiement/
 │   └── frais-km/               ← Modèle Word officiel d'abandon de frais
 │
-├── matchs/                     ← Fichiers CSV d'export GestHand (jeux d'essai)
+├── assets/csv/                 ← Exports CSV GestHand centralisés
 ├── mail/                       ← Scripts utilitaires d'envoi de mail (hors SPA)
 ├── docs/                       ← Documentation détaillée du projet
 │   ├── architecture.md         ← Architecture globale et flux (ce document)
