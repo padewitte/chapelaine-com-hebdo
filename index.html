@@ -246,24 +246,47 @@
         </div>
       </div>
 
-      <!-- 2. Sélection des collectifs -->
+      <!-- Sélection conditionnelle de l'année civile (si plusieurs années >= 2026) -->
+      <div class="fkm-card hidden" id="fkm-annee-card">
+        <div class="fkm-section-header">
+          <div class="section-title">Année civile de l'attestation fiscale</div>
+        </div>
+        <p class="fkm-adresse-statut">Plusieurs années civiles sont disponibles dans les fichiers chargés : choisissez l'année pour laquelle générer l'attestation d'abandon de frais.</p>
+        <div class="fkm-collectifs-pills" id="fkm-annees-pills"></div>
+      </div>
+
+      <!-- 2. Sélection des saisons -->
       <div class="fkm-card">
         <div class="fkm-section-header">
-          <div class="section-title">2. Sélectionner ses collectifs</div>
+          <div class="section-title">2. Sélectionner les saisons (septembre → juin)</div>
+          <div class="fkm-actions-inline">
+            <button type="button" class="fkm-btn-link" id="fkm-btn-toutes-saisons">Toutes les saisons</button>
+            <button type="button" class="fkm-btn-link" id="fkm-btn-aucune-saison">Effacer la sélection</button>
+          </div>
+        </div>
+        <div class="fkm-collectifs-pills" id="fkm-saisons-pills">
+          <div class="empty-state">Chargement des saisons…</div>
+        </div>
+      </div>
+
+      <!-- 3. Sélection des collectifs -->
+      <div class="fkm-card">
+        <div class="fkm-section-header">
+          <div class="section-title">3. Sélectionner ses collectifs par saison</div>
           <div class="fkm-actions-inline">
             <button type="button" class="fkm-btn-link" id="fkm-btn-tous-collectifs">Tous les collectifs</button>
             <button type="button" class="fkm-btn-link" id="fkm-btn-aucun-collectif">Effacer la sélection</button>
           </div>
         </div>
-        <div class="fkm-collectifs-pills" id="fkm-collectifs-pills">
+        <div class="fkm-collectifs-groups" id="fkm-collectifs-pills">
           <div class="empty-state">Chargement des collectifs…</div>
         </div>
       </div>
 
-      <!-- 3. Liste des matchs à l'extérieur et dans le passé -->
+      <!-- 4. Liste des matchs à l'extérieur et dans le passé -->
       <div class="fkm-card">
         <div class="fkm-section-header">
-          <div class="section-title">3. Cocher les déplacements effectués (extérieur &amp; passés uniquement)</div>
+          <div class="section-title">4. Cocher les déplacements effectués (extérieur &amp; passés uniquement)</div>
           <div class="fkm-actions-inline">
             <button type="button" class="fkm-btn-link" id="fkm-btn-tout-cocher">Tout cocher</button>
             <button type="button" class="fkm-btn-link" id="fkm-btn-tout-decocher">Tout décocher</button>
@@ -274,7 +297,7 @@
         </div>
       </div>
 
-      <!-- 4. Récapitulatif et génération Word (.docx) -->
+      <!-- 5. Récapitulatif et génération PDF -->
       <div class="fkm-recap-card">
         <div class="fkm-recap-metrics">
           <div class="fkm-metric">
@@ -299,12 +322,24 @@
           </div>
         </div>
 
+        <div class="fkm-alert-envoi" role="alert">
+          <div class="fkm-alert-envoi-icon">⚠️</div>
+          <div class="fkm-alert-envoi-body">
+            <strong>Action obligatoire après téléchargement :</strong> ce document doit être
+            <strong>signé</strong> et <strong>envoyé au club (P.A. Dewitte par mail ou message),</strong> 
+            accompagné du <strong>scan de votre carte grise.</strong>
+            <div class="fkm-alert-envoi-disclaimer">
+              Le club La Chapelaine Handball ne prend aucune responsabilité et ne peut être tenu responsable d'un mauvais usage de ce document pour la déclaration fiscale.
+            </div>
+          </div>
+        </div>
+
         <div class="fkm-generate-row">
           <div class="fkm-legal-note" id="fkm-validation-msg">
-            Renseignez vos nom, prénom, immatriculation et cochez au moins un déplacement pour générer le document officiel.
+            Renseignez vos nom, prénom, immatriculation et cochez au moins un déplacement pour générer le document PDF officiel.
           </div>
-          <button type="button" class="btn-generer" id="fkm-btn-generer-docx" disabled>
-            📄 Télécharger l'abandon de frais Word (.docx)
+          <button type="button" class="btn-generer" id="fkm-btn-generer-pdf" disabled>
+            📄 Télécharger l'abandon de frais (PDF)
           </button>
         </div>
       </div>

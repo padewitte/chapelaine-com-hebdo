@@ -3,7 +3,7 @@
  * Permet de sélectionner ses collectifs, de cocher les déplacements passés
  * à l'extérieur, de calculer les distances depuis l'adresse de départ
  * (La Coutancière par défaut) selon le barème officiel de l'État, et de
- * télécharger la déclaration Word (.docx) avec l'en-tête officielle du club.
+ * télécharger la déclaration PDF (.pdf) avec l'en-tête officielle du club.
  */
 
 import { CsvParser } from '../com-hebdo/csv-parser.js';
@@ -17,7 +17,7 @@ import {
   resoudreDestinationMatch,
   geocoderAdresse,
 } from './distances-clubs.js';
-import { genererDocumentAbandonFrais } from './generateur-abandon-docx.js';
+import { genererDocumentAbandonPdf } from './generateur-abandon-pdf.js';
 
 const FICHIERS_CSV_DEFAUT = [
   'assets/csv/2026-07-01_export-0.csv',
@@ -30,16 +30,145 @@ const FICHIERS_CSV_DEFAUT = [
   'assets/csv/2026-11-23_export-5.csv',
 ];
 
+const ANNEE_CIVILE_MIN = 2026;
+
 const etat = {
-  deplacements: [],           // Tous les matchs passés à l'extérieur
-  collectifsDisponibles: [],  // Liste triée des collectifs ayant des déplacements
-  collectifsSelectionnes: new Set(),
+  deplacements: [],                    // Tous les matchs passés à l'extérieur (>= 2026, hors tournois/triangulaires)
+  anneesDisponibles: [],               // Années civiles disponibles (>= 2026), triées décroissantes
+  anneeSelectionnee: null,             // Année civile active pour la génération de l'attestation
+  saisonsDisponibles: [],              // Saisons disponibles pour l'année civile active
+  saisonsSelectionnees: new Set(),
+  collectifsDisponiblesParSaison: new Map(),   // saison -> string[] triés
+  collectifsSelectionnesParSaison: new Map(),  // saison -> Set<string>
   coordDepart: { ...COORD_COUTANCIERE },
   adresseDepart: ADRESSE_COUTANCIERE_DEFAUT,
 };
 
 /**
- * Compare deux noms de collectifs par catégorie d'âge croissante (U11 -> U19 -> SF/SM).
+ * Normalise un texte sans accents ni casse pour les comparaisons métier.
+ * @param {string} texte
+ * @returns {string}
+ */
+function normaliserTexte(texte) {
+  return (texte || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+/**
+ * Indique si une rencontre appartient à un tournoi ou une triangulaire à exclure de Frais km
+ * (tout en conservant les tours de Coupe Pays de la Loire dont la poule mentionne « tournoi »).
+ * @param {string} poule
+ * @param {string} competition
+ * @returns {boolean}
+ */
+function estTournoiOuTriangulaireExclu(poule, competition) {
+  const pouleNorm = normaliserTexte(poule);
+  const compNorm = normaliserTexte(competition);
+
+  if (pouleNorm.includes('triangulaire') || compNorm.includes('triangulaire')) {
+    return true;
+  }
+  if (compNorm.includes('ecole de hand') || compNorm.includes('tournoi')) {
+    return true;
+  }
+  if (pouleNorm.includes('tournoi') && !compNorm.includes('coupe')) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Détermine la saison sportive (septembre à juin) d'une date, ou null en juillet/août.
+ * @param {Date} dateObj
+ * @returns {string|null}
+ */
+function determinerSaison(dateObj) {
+  if (!(dateObj instanceof Date) || isNaN(dateObj.getTime())) return null;
+  const mois = dateObj.getMonth() + 1;
+  const annee = dateObj.getFullYear();
+
+  if (mois >= 9) return `${annee}/${annee + 1}`;
+  if (mois <= 6) return `${annee - 1}/${annee}`;
+  return null;
+}
+
+/**
+ * Détermine la clé de puce de sélection (regroupement par catégorie pour les jeunes,
+ * maintien des collectifs séparés pour les Séniors).
+ * @param {string} collectif
+ * @param {string} poule
+ * @param {string} competition
+ * @returns {string}
+ */
+function determinerCategorieFiltre(collectif, poule, competition) {
+  for (const source of [collectif, poule, competition]) {
+    const matchJeune = (source || '').toUpperCase().match(/\b(U\d+[FM])(?:PL|[-_\s]|$)/);
+    if (matchJeune) return matchJeune[1];
+  }
+
+  const colMaj = (collectif || '').trim().toUpperCase();
+  if (/^S[FM]-\d+/.test(colMaj)) return colMaj;
+
+  // Repli pour les poules Séniors des saisons antérieures non mappées dans POULES
+  const compPoule = `${normaliserTexte(competition)} ${normaliserTexte(poule)}`;
+  if (compPoule.includes('honfpl') || compPoule.includes('hfpl')) return 'SF-1';
+  if (compPoule.includes('d1fpl')) return 'SF-2';
+  if (compPoule.includes('hmpl')) return 'SM-1';
+  if (compPoule.includes('1dtm')) return 'SM-2';
+  if (compPoule.includes('2dtm')) return 'SM-3';
+  if (compPoule.includes('3dtm')) return 'SM-4';
+
+  return collectif || poule || '';
+}
+
+/**
+ * Extrait un nom court lisible de notre équipe (club + numéro éventuel) depuis le libellé GestHand.
+ * @param {string} nomBrut
+ * @param {string} numClub
+ * @returns {string}
+ */
+function formaterNomNotreEquipe(nomBrut, numClub = '') {
+  const avantEntente = (nomBrut || '').split('*')[0].trim();
+  const sansPrefixe = avantEntente
+    .replace(/^((?:HAU\w*|PRU\w*|HON[MF]?\w*|\d*DT[MF]\w*|D\d+[MF]\w*|U\d+[MF]\w*|ENT\.?)\s*[-–]?\s*)+/gi, '')
+    .replace(/\s*-\s*U\d+[MF]\b/gi, '')
+    .replace(/\s+\d[MFmf](\.\d[MFmf])*/g, '')
+    .trim();
+
+  const matchNumero = sansPrefixe.match(/\s+(\d+)$/);
+  const numero = matchNumero ? ` ${matchNumero[1]}` : '';
+  const maj = sansPrefixe.toUpperCase();
+  const num = (numClub || '').trim();
+
+  if (maj.includes('CHAPELAIN') || num === '6244038') return `La Chapelaine${numero}`;
+  if (maj.includes('PORTERIE') || num === '6244021') return `Porterie${numero}`;
+  if (maj.includes('GESVRES') || num === '6244085') return `HBC Gesvres${numero}`;
+  if (maj.includes('ALLIANCE ERDRE')) return `Alliance Erdre & Gesvres${numero}`;
+
+  return DataCleaner.cleanNomEquipe(nomBrut) || avantEntente || 'La Chapelaine';
+}
+
+/**
+ * Retourne un libellé court de coupe pour contextualiser un match de coupe.
+ * @param {string} competition
+ * @param {string} categorieFiltre
+ * @returns {string}
+ */
+function formaterLibelleCoupe(competition, categorieFiltre) {
+  const compNorm = normaliserTexte(competition);
+  if (!compNorm.includes('coupe')) return '';
+  if (compNorm.includes('coupe de france') && compNorm.includes('regionale')) return 'Coupe de France Rég.';
+  if (compNorm.includes('coupe de france') && compNorm.includes('departementale')) return 'Coupe de France Dép.';
+  if (compNorm.includes('pays de la loire') && compNorm.includes('regionale')) return 'Coupe PDLL Rég.';
+  if (compNorm.includes('pays de la loire') && compNorm.includes('departementale')) return 'Coupe PDLL Dép.';
+  return categorieFiltre ? `Coupe ${categorieFiltre}` : 'Coupe';
+}
+
+/**
+ * Compare deux noms de collectifs par catégorie d'âge croissante (U11F -> U19M -> SF-1..SM-4).
  * @param {string} a
  * @param {string} b
  * @returns {number}
@@ -47,9 +176,13 @@ const etat = {
 function comparerCollectifs(a, b) {
   const rang = nom => {
     const p = (nom || '').trim().toUpperCase();
-    const matchJeune = p.match(/^U(\d+)/);
-    if (matchJeune) return parseInt(matchJeune[1], 10);
-    if (p.startsWith('SF') || p.startsWith('SM')) return 100;
+    const matchJeune = p.match(/^U(\d+)([FM]?)/);
+    if (matchJeune) {
+      const genre = matchJeune[2] === 'F' ? 0 : (matchJeune[2] === 'M' ? 0.5 : 0.9);
+      return parseInt(matchJeune[1], 10) + genre;
+    }
+    if (p.startsWith('SF')) return 100;
+    if (p.startsWith('SM')) return 110;
     return 200;
   };
   const diff = rang(a) - rang(b);
@@ -139,9 +272,8 @@ function extraireDeplacementsPassesExterieur(lotsLignes) {
     });
   });
 
-  // 2. Parcourir les lignes pour retenir uniquement les matchs à l'extérieur dans le passé
+  // 2. Parcourir les lignes pour retenir uniquement les matchs à l'extérieur dans le passé (hors tournois/triangulaires)
   const rencontresVues = new Set();
-  const tournoisVus = new Set();
   const deplacements = [];
 
   lotsLignes.forEach(lignesBrutes => {
@@ -156,6 +288,16 @@ function extraireDeplacementsPassesExterieur(lotsLignes) {
       const dateStr = (l['le'] || '').trim();
       const dateObj = parserDateFr(dateStr);
       if (!dateObj || dateObj >= aujourdhui) return;
+
+      const anneeCivile = dateObj.getFullYear();
+      if (anneeCivile < ANNEE_CIVILE_MIN) return;
+
+      const saison = determinerSaison(dateObj);
+      if (!saison) return;
+
+      const pouleBrute = (l['poule'] || '').trim();
+      const competition = (l['competition'] || '').trim();
+      if (estTournoiOuTriangulaireExclu(pouleBrute, competition)) return;
 
       const rec = (l['club rec'] || '').trim();
       const vis = (l['club vis'] || '').trim();
@@ -184,25 +326,44 @@ function extraireDeplacementsPassesExterieur(lotsLignes) {
           ? { nom: rec, num: numRec }
           : (nousParPoule.get(l['num poule']) || { nom: vis, num: numVis });
 
-      const collectif = nomPoule(
+      const collectifNomme = nomPoule(
         l['num poule'],
-        l['poule'],
+        pouleBrute,
         notreEq.nom,
-        l['competition'],
+        competition,
         notreEq.num
       );
-      if (!collectif) return;
+      if (!collectifNomme) return;
 
-      const estTournoi = DataCleaner.isTournoi(collectif, l['poule']);
-      if (estTournoi) {
-        const cleTournoi = `${collectif}::${dateStr}::${l['num poule']}`;
-        if (tournoisVus.has(cleTournoi)) return;
-        tournoisVus.add(cleTournoi);
+      const categorieFiltre = determinerCategorieFiltre(collectifNomme, pouleBrute, competition);
+      const estSenior = /^S[FM]-\d+$/i.test(categorieFiltre);
+      const notreEquipe = formaterNomNotreEquipe(notreEq.nom, notreEq.num);
+      const libelleCoupe = formaterLibelleCoupe(competition, categorieFiltre);
+
+      let collectif;
+      let detailCollectif;
+      if (estSenior) {
+        if (libelleCoupe) {
+          collectif = normaliserTexte(pouleBrute).startsWith('coupe')
+            ? pouleBrute
+            : (pouleBrute ? `${libelleCoupe} — ${pouleBrute}` : libelleCoupe);
+        } else {
+          collectif = pouleBrute || collectifNomme;
+        }
+        detailCollectif = notreEquipe;
+      } else {
+        collectif = collectifNomme;
+        const partiesDetail = [notreEquipe];
+        if (libelleCoupe) {
+          partiesDetail.push(pouleBrute ? `${libelleCoupe} (${pouleBrute})` : libelleCoupe);
+        } else if (pouleBrute && normaliserTexte(pouleBrute) !== normaliserTexte(collectif)) {
+          partiesDetail.push(pouleBrute);
+        }
+        detailCollectif = partiesDetail.filter(Boolean).join(' · ');
       }
+      const collectifDocx = detailCollectif ? `${collectif} (${detailCollectif})` : collectif;
 
-      const adversaire = estTournoi
-        ? `Tournoi (${DataCleaner.cleanNomEquipe(rec)})`
-        : DataCleaner.cleanNomEquipe(rec);
+      const adversaire = DataCleaner.cleanNomEquipe(rec);
 
       const infoCsv = sallesParRenc.get(codeRenc) || sallesParClub.get(numRec) || {};
       const dest = resoudreDestinationMatch({
@@ -221,8 +382,14 @@ function extraireDeplacementsPassesExterieur(lotsLignes) {
         id: codeRenc || `${dateISO}-${collectif}-${numRec}`,
         dateStr,
         dateISO,
+        anneeCivile,
+        saison,
         horaire: DataCleaner.formatHeure(l['horaire']),
         collectif,
+        categorieFiltre,
+        notreEquipe,
+        detailCollectif,
+        collectifDocx,
         adversaire,
         lieu: dest.lieu,
         coord: dest.coord,
@@ -241,26 +408,104 @@ function extraireDeplacementsPassesExterieur(lotsLignes) {
 
   etat.deplacements = deplacements;
 
-  const setCollectifs = new Set(deplacements.map(d => d.collectif));
-  etat.collectifsDisponibles = [...setCollectifs].sort(comparerCollectifs);
+  const setAnnees = new Set(deplacements.map(d => d.anneeCivile));
+  etat.anneesDisponibles = [...setAnnees].sort((a, b) => b - a);
 
-  // Conserver les collectifs sélectionnés s'ils existent toujours
-  etat.collectifsSelectionnes.forEach(c => {
-    if (!setCollectifs.has(c)) etat.collectifsSelectionnes.delete(c);
+  if (etat.anneesDisponibles.length === 1) {
+    etat.anneeSelectionnee = etat.anneesDisponibles[0];
+  } else if (etat.anneesDisponibles.length > 1) {
+    if (!setAnnees.has(etat.anneeSelectionnee)) {
+      etat.anneeSelectionnee = null;
+    }
+  } else {
+    etat.anneeSelectionnee = null;
+  }
+
+  synchroniserSaisonsEtCollectifsPourAnnee();
+}
+
+/**
+ * Met à jour les saisons et collectifs disponibles pour l'année civile sélectionnée.
+ */
+function synchroniserSaisonsEtCollectifsPourAnnee() {
+  const deplacementsAnnee = etat.anneeSelectionnee
+    ? etat.deplacements.filter(d => d.anneeCivile === etat.anneeSelectionnee)
+    : [];
+
+  const setSaisons = new Set(deplacementsAnnee.map(d => d.saison));
+  etat.saisonsDisponibles = [...setSaisons].sort((a, b) => b.localeCompare(a, 'fr'));
+
+  // Conserver les saisons valides pour cette année ; sinon activer la plus récente
+  etat.saisonsSelectionnees.forEach(s => {
+    if (!setSaisons.has(s)) etat.saisonsSelectionnees.delete(s);
+  });
+  if (etat.saisonsSelectionnees.size === 0 && etat.saisonsDisponibles.length > 0) {
+    etat.saisonsSelectionnees.add(etat.saisonsDisponibles[0]);
+  }
+
+  // Construire les collectifs disponibles par saison et purger les sélections obsolètes
+  const nouveauxDisponiblesParSaison = new Map();
+  etat.saisonsDisponibles.forEach(saison => {
+    const categoriesSaison = new Set(
+      deplacementsAnnee.filter(d => d.saison === saison).map(d => d.categorieFiltre)
+    );
+    nouveauxDisponiblesParSaison.set(saison, [...categoriesSaison].sort(comparerCollectifs));
+
+    const selectionExistante = etat.collectifsSelectionnesParSaison.get(saison);
+    if (selectionExistante) {
+      selectionExistante.forEach(cat => {
+        if (!categoriesSaison.has(cat)) selectionExistante.delete(cat);
+      });
+    }
+  });
+  etat.collectifsDisponiblesParSaison = nouveauxDisponiblesParSaison;
+
+  etat.collectifsSelectionnesParSaison.forEach((_, saison) => {
+    if (!setSaisons.has(saison)) etat.collectifsSelectionnesParSaison.delete(saison);
   });
 }
 
 /**
- * Retourne les déplacements correspondant aux collectifs actuellement sélectionnés.
- * @returns {Object[]}
+ * Retourne (ou initialise) l'ensemble des collectifs sélectionnés pour une saison donnée.
+ * @param {string} saison
+ * @returns {Set<string>}
  */
-function obtenirDeplacementsFiltres() {
-  if (etat.collectifsSelectionnes.size === 0) return [];
-  return etat.deplacements.filter(d => etat.collectifsSelectionnes.has(d.collectif));
+function obtenirSelectionSaison(saison) {
+  if (!etat.collectifsSelectionnesParSaison.has(saison)) {
+    etat.collectifsSelectionnesParSaison.set(saison, new Set());
+  }
+  return etat.collectifsSelectionnesParSaison.get(saison);
 }
 
 /**
- * Retourne les déplacements cochés parmi ceux des collectifs sélectionnés.
+ * Indique si au moins un collectif est sélectionné dans au moins une saison active.
+ * @returns {boolean}
+ */
+function aDesCollectifsSelectionnes() {
+  for (const saison of etat.saisonsSelectionnees) {
+    const sel = etat.collectifsSelectionnesParSaison.get(saison);
+    if (sel && sel.size > 0) return true;
+  }
+  return false;
+}
+
+/**
+ * Retourne les déplacements correspondant à l'année civile et aux couples (saison, collectif) sélectionnés.
+ * @returns {Object[]}
+ */
+function obtenirDeplacementsFiltres() {
+  if (!etat.anneeSelectionnee || etat.saisonsSelectionnees.size === 0 || !aDesCollectifsSelectionnes()) {
+    return [];
+  }
+  return etat.deplacements.filter(d =>
+    d.anneeCivile === etat.anneeSelectionnee
+    && etat.saisonsSelectionnees.has(d.saison)
+    && Boolean(etat.collectifsSelectionnesParSaison.get(d.saison)?.has(d.categorieFiltre))
+  );
+}
+
+/**
+ * Retourne les déplacements cochés parmi ceux des saisons et collectifs sélectionnés.
  * @returns {Object[]}
  */
 function obtenirDeplacementsCoches() {
@@ -277,28 +522,32 @@ function formaterEuros(valeur) {
 }
 
 /**
- * Affiche les puces de sélection des collectifs.
+ * Affiche le sélecteur d'année civile lorsque plusieurs années (>= 2026) sont disponibles.
  */
-function afficherPucesCollectifs() {
-  const conteneur = document.getElementById('fkm-collectifs-pills');
-  if (!conteneur) return;
+function afficherSelecteurAnneeCivile() {
+  const carte = document.getElementById('fkm-annee-card');
+  const conteneur = document.getElementById('fkm-annees-pills');
+  if (!carte || !conteneur) return;
 
-  if (etat.collectifsDisponibles.length === 0) {
-    conteneur.innerHTML = '<div class="empty-state">Aucun match passé à l\'extérieur trouvé dans les fichiers CSV.</div>';
+  if (etat.anneesDisponibles.length <= 1) {
+    carte.classList.add('hidden');
+    conteneur.innerHTML = '';
     return;
   }
 
-  const compteParCollectif = new Map();
+  carte.classList.remove('hidden');
+
+  const compteParAnnee = new Map();
   etat.deplacements.forEach(d => {
-    compteParCollectif.set(d.collectif, (compteParCollectif.get(d.collectif) || 0) + 1);
+    compteParAnnee.set(d.anneeCivile, (compteParAnnee.get(d.anneeCivile) || 0) + 1);
   });
 
-  conteneur.innerHTML = etat.collectifsDisponibles.map(col => {
-    const actif = etat.collectifsSelectionnes.has(col) ? 'active' : '';
-    const nb = compteParCollectif.get(col) || 0;
+  conteneur.innerHTML = etat.anneesDisponibles.map(annee => {
+    const actif = etat.anneeSelectionnee === annee ? 'active' : '';
+    const nb = compteParAnnee.get(annee) || 0;
     return `
-      <button type="button" class="fkm-pill ${actif}" data-collectif="${col}">
-        <span>${col}</span>
+      <button type="button" class="fkm-pill ${actif}" data-annee="${annee}">
+        <span>Année ${annee}</span>
         <span class="fkm-pill-count">${nb}</span>
       </button>
     `;
@@ -306,12 +555,10 @@ function afficherPucesCollectifs() {
 
   conteneur.querySelectorAll('.fkm-pill').forEach(btn => {
     btn.addEventListener('click', () => {
-      const col = btn.dataset.collectif;
-      if (etat.collectifsSelectionnes.has(col)) {
-        etat.collectifsSelectionnes.delete(col);
-      } else {
-        etat.collectifsSelectionnes.add(col);
-      }
+      etat.anneeSelectionnee = Number(btn.dataset.annee);
+      synchroniserSaisonsEtCollectifsPourAnnee();
+      afficherSelecteurAnneeCivile();
+      afficherPucesSaisons();
       afficherPucesCollectifs();
       afficherTableauDeplacements();
       mettreAJourRecapitulatif();
@@ -320,16 +567,175 @@ function afficherPucesCollectifs() {
 }
 
 /**
- * Affiche le tableau des matchs à l'extérieur et dans le passé pour les collectifs sélectionnés.
+ * Affiche les puces de sélection des saisons (septembre à juin).
+ */
+function afficherPucesSaisons() {
+  const conteneur = document.getElementById('fkm-saisons-pills');
+  if (!conteneur) return;
+
+  if (etat.anneesDisponibles.length > 1 && !etat.anneeSelectionnee) {
+    conteneur.innerHTML = '<div class="empty-state">Sélectionnez d\'abord l\'année civile de l\'attestation ci-dessus.</div>';
+    return;
+  }
+
+  if (etat.saisonsDisponibles.length === 0) {
+    conteneur.innerHTML = '<div class="empty-state">Aucune saison disponible à partir de 2026 dans les fichiers CSV.</div>';
+    return;
+  }
+
+  const compteParSaison = new Map();
+  etat.deplacements
+    .filter(d => d.anneeCivile === etat.anneeSelectionnee)
+    .forEach(d => {
+      compteParSaison.set(d.saison, (compteParSaison.get(d.saison) || 0) + 1);
+    });
+
+  conteneur.innerHTML = etat.saisonsDisponibles.map(saison => {
+    const actif = etat.saisonsSelectionnees.has(saison) ? 'active' : '';
+    const nb = compteParSaison.get(saison) || 0;
+    return `
+      <button type="button" class="fkm-pill ${actif}" data-saison="${saison}">
+        <span>Saison ${saison}</span>
+        <span class="fkm-pill-count">${nb}</span>
+      </button>
+    `;
+  }).join('');
+
+  conteneur.querySelectorAll('.fkm-pill').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const saison = btn.dataset.saison;
+      if (etat.saisonsSelectionnees.has(saison)) {
+        etat.saisonsSelectionnees.delete(saison);
+      } else {
+        etat.saisonsSelectionnees.add(saison);
+      }
+      afficherPucesSaisons();
+      afficherPucesCollectifs();
+      afficherTableauDeplacements();
+      mettreAJourRecapitulatif();
+    });
+  });
+}
+
+/**
+ * Affiche les puces de sélection des catégories / collectifs groupées par saison active.
+ */
+function afficherPucesCollectifs() {
+  const conteneur = document.getElementById('fkm-collectifs-pills');
+  if (!conteneur) return;
+
+  if (etat.anneesDisponibles.length > 1 && !etat.anneeSelectionnee) {
+    conteneur.innerHTML = '<div class="empty-state">Sélectionnez d\'abord l\'année civile de l\'attestation ci-dessus.</div>';
+    return;
+  }
+
+  if (etat.saisonsSelectionnees.size === 0) {
+    conteneur.innerHTML = '<div class="empty-state">Sélectionnez au moins une saison ci-dessus pour afficher ses collectifs disponibles.</div>';
+    return;
+  }
+
+  const saisonsActives = etat.saisonsDisponibles.filter(s => etat.saisonsSelectionnees.has(s));
+  if (saisonsActives.length === 0) {
+    conteneur.innerHTML = '<div class="empty-state">Aucun match passé à l\'extérieur trouvé pour les saisons sélectionnées.</div>';
+    return;
+  }
+
+  conteneur.innerHTML = saisonsActives.map(saison => {
+    const collectifsSaison = etat.collectifsDisponiblesParSaison.get(saison) || [];
+    const selectionSaison = etat.collectifsSelectionnesParSaison.get(saison) || new Set();
+
+    const compteParCollectif = new Map();
+    etat.deplacements
+      .filter(d => d.anneeCivile === etat.anneeSelectionnee && d.saison === saison)
+      .forEach(d => {
+        compteParCollectif.set(d.categorieFiltre, (compteParCollectif.get(d.categorieFiltre) || 0) + 1);
+      });
+
+    const pucesHtml = collectifsSaison.map(col => {
+      const actif = selectionSaison.has(col) ? 'active' : '';
+      const nb = compteParCollectif.get(col) || 0;
+      return `
+        <button type="button" class="fkm-pill ${actif}" data-saison="${saison}" data-collectif="${col}">
+          <span>${col}</span>
+          <span class="fkm-pill-count">${nb}</span>
+        </button>
+      `;
+    }).join('');
+
+    return `
+      <div class="fkm-saison-group" data-saison="${saison}">
+        <div class="fkm-saison-group-header">
+          <span class="fkm-saison-group-title">Saison ${saison}</span>
+          <div class="fkm-actions-inline">
+            <button type="button" class="fkm-btn-link fkm-btn-saison-tous" data-saison="${saison}">Tous</button>
+            <button type="button" class="fkm-btn-link fkm-btn-saison-aucun" data-saison="${saison}">Effacer</button>
+          </div>
+        </div>
+        <div class="fkm-collectifs-pills">
+          ${pucesHtml || '<div class="empty-state">Aucun collectif disponible.</div>'}
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  conteneur.querySelectorAll('.fkm-pill').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const { saison, collectif } = btn.dataset;
+      const selection = obtenirSelectionSaison(saison);
+      if (selection.has(collectif)) {
+        selection.delete(collectif);
+      } else {
+        selection.add(collectif);
+      }
+      afficherPucesCollectifs();
+      afficherTableauDeplacements();
+      mettreAJourRecapitulatif();
+    });
+  });
+
+  conteneur.querySelectorAll('.fkm-btn-saison-tous').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const saison = btn.dataset.saison;
+      const selection = obtenirSelectionSaison(saison);
+      (etat.collectifsDisponiblesParSaison.get(saison) || []).forEach(c => selection.add(c));
+      afficherPucesCollectifs();
+      afficherTableauDeplacements();
+      mettreAJourRecapitulatif();
+    });
+  });
+
+  conteneur.querySelectorAll('.fkm-btn-saison-aucun').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const saison = btn.dataset.saison;
+      obtenirSelectionSaison(saison).clear();
+      afficherPucesCollectifs();
+      afficherTableauDeplacements();
+      mettreAJourRecapitulatif();
+    });
+  });
+}
+
+/**
+ * Affiche le tableau des matchs à l'extérieur et dans le passé pour les saisons et collectifs sélectionnés.
  */
 function afficherTableauDeplacements() {
   const conteneur = document.getElementById('fkm-matchs-conteneur');
   if (!conteneur) return;
 
+  if (etat.anneesDisponibles.length > 1 && !etat.anneeSelectionnee) {
+    conteneur.innerHTML = '<div class="empty-state">Sélectionnez d\'abord l\'année civile de l\'attestation ci-dessus.</div>';
+    return;
+  }
+
+  if (etat.saisonsSelectionnees.size === 0) {
+    conteneur.innerHTML = '<div class="empty-state">Sélectionnez au moins une saison ci-dessus pour afficher les déplacements passés.</div>';
+    return;
+  }
+
   const filtres = obtenirDeplacementsFiltres();
 
-  if (etat.collectifsSelectionnes.size === 0) {
-    conteneur.innerHTML = '<div class="empty-state">Sélectionnez un ou plusieurs collectifs ci-dessus pour afficher leurs matchs passés à l\'extérieur.</div>';
+  if (!aDesCollectifsSelectionnes()) {
+    conteneur.innerHTML = '<div class="empty-state">Sélectionnez un ou plusieurs collectifs dans les saisons ci-dessus pour afficher leurs matchs passés à l\'extérieur.</div>';
     return;
   }
 
@@ -352,7 +758,12 @@ function afficherTableauDeplacements() {
           <input type="checkbox" class="fkm-check-match" data-id="${d.id}" ${d.coche ? 'checked' : ''}>
         </td>
         <td><strong>${d.dateStr}</strong>${d.horaire ? ` <span class="team-away">(${d.horaire})</span>` : ''}</td>
-        <td><span class="team-home">${d.collectif}</span></td>
+        <td>
+          <div class="fkm-collectif-cell">
+            <span class="team-home">${d.collectif}</span>
+            ${d.detailCollectif ? `<span class="fkm-collectif-detail">${d.detailCollectif}</span>` : ''}
+          </div>
+        </td>
         <td>${d.adversaire}</td>
         <td><span class="team-away">${d.lieu}</span></td>
         <td>
@@ -433,7 +844,7 @@ function afficherTableauDeplacements() {
 }
 
 /**
- * Met à jour les compteurs, le calcul au barème officiel de l'État et l'état du bouton Word.
+ * Met à jour les compteurs, le calcul au barème officiel de l'État et l'état du bouton PDF.
  */
 function mettreAJourRecapitulatif() {
   const coches = obtenirDeplacementsCoches();
@@ -463,10 +874,11 @@ function mettreAJourRecapitulatif() {
   const immat = (document.getElementById('fkm-immatriculation')?.value || '').trim();
   const adresse = (document.getElementById('fkm-adresse')?.value || '').trim();
 
-  const btnGenerer = document.getElementById('fkm-btn-generer-docx');
+  const btnGenerer = document.getElementById('fkm-btn-generer-pdf');
   const msgValidation = document.getElementById('fkm-validation-msg');
 
   const manquants = [];
+  if (etat.anneesDisponibles.length > 1 && !etat.anneeSelectionnee) manquants.push('Année civile');
   if (!nom) manquants.push('Nom');
   if (!prenom) manquants.push('Prénom');
   if (!immat) manquants.push('Immatriculation');
@@ -479,9 +891,9 @@ function mettreAJourRecapitulatif() {
 
   if (msgValidation) {
     if (manquants.length > 0) {
-      msgValidation.textContent = `Pour générer le document Word, complétez : ${manquants.join(', ')}.`;
+      msgValidation.textContent = `Pour générer le document PDF, complétez : ${manquants.join(', ')}.`;
     } else {
-      msgValidation.textContent = `Prêt à générer la déclaration officielle d'abandon de frais (${coches.length} déplacement(s), ${totalKm} km, ${formaterEuros(resultat.montantTotal)}).`;
+      msgValidation.textContent = `Prêt à générer la déclaration officielle PDF d'abandon de frais (${coches.length} déplacement(s), ${totalKm} km, ${formaterEuros(resultat.montantTotal)}).`;
     }
   }
 }
@@ -538,12 +950,17 @@ async function chargerCsvParDefaut() {
       .filter(lignes => lignes.length > 0);
 
     extraireDeplacementsPassesExterieur(lots);
+    afficherSelecteurAnneeCivile();
+    afficherPucesSaisons();
     afficherPucesCollectifs();
     afficherTableauDeplacements();
     mettreAJourRecapitulatif();
 
     if (statutCsv) {
-      statutCsv.textContent = `✓ ${etat.deplacements.length} matchs passés à l'extérieur chargés (${etat.collectifsDisponibles.length} collectifs).`;
+      const infoAnnee = etat.anneesDisponibles.length > 1
+        ? `${etat.anneesDisponibles.length} années civiles — sélection requise`
+        : (etat.anneeSelectionnee ? `année ${etat.anneeSelectionnee}` : 'aucune année ≥ 2026');
+      statutCsv.textContent = `✓ ${etat.deplacements.length} matchs passés à l'extérieur chargés (${infoAnnee}, ${etat.saisonsDisponibles.length} saison(s)).`;
     }
   } catch (err) {
     console.warn('Impossible de pré-charger les CSV par défaut :', err);
@@ -571,13 +988,18 @@ function traiterFichiersImportes(files) {
 
   Promise.all(lectures).then(lots => {
     extraireDeplacementsPassesExterieur(lots);
+    afficherSelecteurAnneeCivile();
+    afficherPucesSaisons();
     afficherPucesCollectifs();
     afficherTableauDeplacements();
     mettreAJourRecapitulatif();
 
     const statutCsv = document.getElementById('fkm-statut-csv');
     if (statutCsv) {
-      statutCsv.textContent = `✓ ${etat.deplacements.length} matchs passés à l'extérieur chargés depuis ${valides.length} fichier(s).`;
+      const infoAnnee = etat.anneesDisponibles.length > 1
+        ? `${etat.anneesDisponibles.length} années civiles — sélection requise`
+        : (etat.anneeSelectionnee ? `année ${etat.anneeSelectionnee}` : 'aucune année ≥ 2026');
+      statutCsv.textContent = `✓ ${etat.deplacements.length} matchs passés à l'extérieur chargés depuis ${valides.length} fichier(s) (${infoAnnee}).`;
     }
   });
 }
@@ -622,16 +1044,37 @@ export function initialiserFraisKm() {
     recalculerDistancesDepuisAdresse();
   });
 
-  // 4. Boutons de sélection rapide des collectifs
+  // 4. Boutons de sélection rapide des saisons et des collectifs
+  document.getElementById('fkm-btn-toutes-saisons')?.addEventListener('click', () => {
+    etat.saisonsDisponibles.forEach(s => etat.saisonsSelectionnees.add(s));
+    afficherPucesSaisons();
+    afficherPucesCollectifs();
+    afficherTableauDeplacements();
+    mettreAJourRecapitulatif();
+  });
+
+  document.getElementById('fkm-btn-aucune-saison')?.addEventListener('click', () => {
+    etat.saisonsSelectionnees.clear();
+    afficherPucesSaisons();
+    afficherPucesCollectifs();
+    afficherTableauDeplacements();
+    mettreAJourRecapitulatif();
+  });
+
   document.getElementById('fkm-btn-tous-collectifs')?.addEventListener('click', () => {
-    etat.collectifsDisponibles.forEach(c => etat.collectifsSelectionnes.add(c));
+    etat.saisonsSelectionnees.forEach(saison => {
+      const selection = obtenirSelectionSaison(saison);
+      (etat.collectifsDisponiblesParSaison.get(saison) || []).forEach(c => selection.add(c));
+    });
     afficherPucesCollectifs();
     afficherTableauDeplacements();
     mettreAJourRecapitulatif();
   });
 
   document.getElementById('fkm-btn-aucun-collectif')?.addEventListener('click', () => {
-    etat.collectifsSelectionnes.clear();
+    etat.saisonsSelectionnees.forEach(saison => {
+      obtenirSelectionSaison(saison).clear();
+    });
     afficherPucesCollectifs();
     afficherTableauDeplacements();
     mettreAJourRecapitulatif();
@@ -676,8 +1119,8 @@ export function initialiserFraisKm() {
     traiterFichiersImportes(e.target.files);
   });
 
-  // 7. Bouton de génération du document Word (.docx)
-  const btnGenerer = document.getElementById('fkm-btn-generer-docx');
+  // 7. Bouton de génération du document PDF (.pdf)
+  const btnGenerer = document.getElementById('fkm-btn-generer-pdf');
   if (btnGenerer) {
     btnGenerer.addEventListener('click', async () => {
       const coches = obtenirDeplacementsCoches();
@@ -692,13 +1135,18 @@ export function initialiserFraisKm() {
 
       const totalKm = coches.reduce((acc, d) => acc + (Number(d.kmAr) || 0), 0);
       const calcul = calculerMontantBareme(totalKm, idVehicule, estElectrique);
+      const saisonPdf = [...new Set(coches.map(d => d.saison).filter(Boolean))]
+        .sort((a, b) => a.localeCompare(b, 'fr'))
+        .join(' & ');
 
       const texteInitial = btnGenerer.textContent;
       btnGenerer.disabled = true;
-      btnGenerer.textContent = 'Génération du Word en cours…';
+      btnGenerer.textContent = 'Génération du PDF en cours…';
 
       try {
-        await genererDocumentAbandonFrais({
+        await genererDocumentAbandonPdf({
+          saison: saisonPdf,
+          anneeCivile: etat.anneeSelectionnee,
           nom,
           prenom,
           immatriculation,
@@ -710,13 +1158,13 @@ export function initialiserFraisKm() {
           montantTotal: calcul.montantTotal,
           reductionImpot: calcul.reductionImpot,
         });
-        btnGenerer.textContent = '✓ Document Word téléchargé !';
+        btnGenerer.textContent = '✓ Document PDF téléchargé !';
         setTimeout(() => {
           btnGenerer.textContent = texteInitial;
           mettreAJourRecapitulatif();
         }, 3000);
       } catch (err) {
-        console.error('Erreur lors de la génération du document Word :', err);
+        console.error('Erreur lors de la génération du document PDF :', err);
         alert(`Erreur lors de la génération : ${err.message}`);
         btnGenerer.textContent = texteInitial;
         mettreAJourRecapitulatif();
