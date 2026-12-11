@@ -6,6 +6,15 @@
 const CHEMIN_ENTETE_CLUB = 'ressources/frais-km/entete-chapelaine.jpg';
 const CHEMIN_PIED_PAGE_CLUB = 'ressources/frais-km/pied-de-page-chapelaine.jpg';
 
+const CLUB_DEFAUT = {
+  id: 'chapelaine',
+  nom: 'La Chapelaine Handball',
+  adresseDefaut: 'La Coutancière, Allée des Favrières, 44240 La Chapelle-sur-Erdre',
+  villeSignature: 'La Chapelle-sur-Erdre',
+  utiliseBanniereChapelaine: true,
+  logoPdf: null,
+};
+
 let libsPdfChargees = false;
 
 /**
@@ -169,9 +178,14 @@ export async function genererDocumentAbandonPdf(parametres) {
     throw new Error('La bibliothèque jsPDF n\'est pas disponible.');
   }
 
-  const [enteteDataUrl, piedPageDataUrl] = await Promise.all([
-    chargerImageDataUrl(CHEMIN_ENTETE_CLUB),
-    chargerImageDataUrl(CHEMIN_PIED_PAGE_CLUB),
+  const club = { ...CLUB_DEFAUT, ...(parametres.club || {}) };
+  const nomClub = nettoyerTextePdf(club.nom);
+  const villeSignature = nettoyerTextePdf(club.villeSignature);
+
+  const [enteteDataUrl, piedPageDataUrl, logoClubDataUrl] = await Promise.all([
+    club.utiliseBanniereChapelaine ? chargerImageDataUrl(CHEMIN_ENTETE_CLUB) : Promise.resolve(null),
+    club.utiliseBanniereChapelaine ? chargerImageDataUrl(CHEMIN_PIED_PAGE_CLUB) : Promise.resolve(null),
+    club.logoPdf ? chargerImageDataUrl(club.logoPdf) : Promise.resolve(null),
   ]);
 
   const doc = new JsPdfCtor({ unit: 'mm', format: 'a4' });
@@ -193,16 +207,31 @@ export async function genererDocumentAbandonPdf(parametres) {
 
   // 1. En-tête officielle du club sur la première page
   let y = 16;
-  if (enteteDataUrl) {
+  if (club.utiliseBanniereChapelaine && enteteDataUrl) {
     doc.addImage(enteteDataUrl, 'JPEG', 0, 0, 210, 45.4);
     y = 50;
+  } else if (!club.utiliseBanniereChapelaine && logoClubDataUrl) {
+    doc.addImage(logoClubDataUrl, 'PNG', margeG, 10, 20, 23);
+    doc.setTextColor(45, 50, 60);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(15);
+    doc.text(nomClub.toUpperCase(), margeG + 25, 19);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    doc.setTextColor(100, 106, 118);
+    doc.text(nettoyerTextePdf(club.adresseDefaut || ''), margeG + 25, 25.5);
+
+    doc.setDrawColor(190, 196, 206);
+    doc.line(margeG, 36, 210 - margeG, 36);
+    y = 43;
   } else {
     doc.setFillColor(68, 74, 84);
     doc.rect(0, 0, 210, 20, 'F');
     doc.setTextColor(255, 255, 255);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(14);
-    doc.text('LA CHAPELAINE HANDBALL', margeG, 13);
+    doc.text(nomClub.toUpperCase(), margeG, 13);
     y = 28;
   }
 
@@ -321,8 +350,8 @@ export async function genererDocumentAbandonPdf(parametres) {
 
   // 6. Déclaration expresse d'abandon de frais (BOI-IR-RICI-250-20)
   const declaration = nettoyerTextePdf(
-    `« Je soussigné(e) ${prenom} ${nom}, demeurant ${adresse}, certifie sur l'honneur l'exactitude des déplacements déclarés ci-dessus, engagés à titre strictement bénévole, sans contrepartie et dans le seul intérêt de l'objet social de l'association La Chapelaine Handball avec le véhicule immatriculé ${immat} (${vehicule}). `
-    + `Je déclare renoncer expressément au remboursement des frais ci-dessus d'un montant de ${montantTotal} euros, et les laisser à l'association La Chapelaine Handball en tant que don conformément à l'article 200 du Code général des impôts. »`
+    `« Je soussigné(e) ${prenom} ${nom}, demeurant ${adresse}, certifie sur l'honneur l'exactitude des déplacements déclarés ci-dessus, engagés à titre strictement bénévole, sans contrepartie et dans le seul intérêt de l'objet social de l'association ${nomClub} avec le véhicule immatriculé ${immat} (${vehicule}). `
+    + `Je déclare renoncer expressément au remboursement des frais ci-dessus d'un montant de ${montantTotal} euros, et les laisser à l'association ${nomClub} en tant que don conformément à l'article 200 du Code général des impôts. »`
   );
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.8);
@@ -353,12 +382,12 @@ export async function genererDocumentAbandonPdf(parametres) {
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9);
   doc.text('Signature du bénévole déclarant', margeG + 4, y + 6);
-  doc.text('Cadre réservé à La Chapelaine Handball', margeG + largeurCol + 12, y + 6);
+  doc.text(`Cadre réservé à ${nomClub}`, margeG + largeurCol + 12, y + 6);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.2);
   doc.setTextColor(75, 82, 94);
-  doc.text(`Fait à La Chapelle-sur-Erdre, le ${dateDuJour}`, margeG + 4, y + 11.5);
+  doc.text(`Fait à ${villeSignature}, le ${dateDuJour}`, margeG + 4, y + 11.5);
   doc.text('Signature précédée de « Bon pour abandon de frais » :', margeG + 4, y + 16.5);
 
   doc.text('Vérifié par le Trésorier / Président le : ____/____/202__', margeG + largeurCol + 12, y + 11.5);
@@ -372,18 +401,27 @@ export async function genererDocumentAbandonPdf(parametres) {
   const nbPages = doc.getNumberOfPages();
   for (let i = 1; i <= nbPages; i += 1) {
     doc.setPage(i);
-    if (piedPageDataUrl) {
+    if (club.utiliseBanniereChapelaine && piedPageDataUrl) {
       doc.addImage(piedPageDataUrl, 'JPEG', 0, 272, 210, 25);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.5);
+      doc.setTextColor(120, 126, 138);
+      doc.text(`Page ${i} / ${nbPages}`, 196, 269, { align: 'right' });
+    } else {
+      doc.setDrawColor(200, 205, 214);
+      doc.line(margeG, 278, 210 - margeG, 278);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.5);
+      doc.setTextColor(110, 116, 128);
+      doc.text(`${nomClub} - ${villeSignature}`, margeG, 284);
+      doc.text(`Page ${i} / ${nbPages}`, 196, 284, { align: 'right' });
     }
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.5);
-    doc.setTextColor(120, 126, 138);
-    doc.text(`Page ${i} / ${nbPages}`, 196, 269, { align: 'right' });
   }
 
+  const clubClean = nettoyerNomFichier(club.id || 'club');
   const nomClean = nettoyerNomFichier(parametres.nom || 'benevole');
   const prenomClean = nettoyerNomFichier(parametres.prenom || '');
   const suffixe = prenomClean ? `${nomClean}_${prenomClean}` : nomClean;
   const suffixeAnnee = parametres.anneeCivile ? `_${parametres.anneeCivile}` : '';
-  doc.save(`abandon_frais_km_${suffixe}${suffixeAnnee}.pdf`);
+  doc.save(`abandon_frais_km_${clubClean}_${suffixe}${suffixeAnnee}.pdf`);
 }

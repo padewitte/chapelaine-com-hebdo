@@ -12,7 +12,9 @@ import { nomPoule } from '../com-hebdo/competitions.js';
 import { TYPES_VEHICULES, calculerMontantBareme } from './bareme-etat.js';
 import {
   ADRESSE_COUTANCIERE_DEFAUT,
+  ADRESSE_JEAN_JAHAN_DEFAUT,
   COORD_COUTANCIERE,
+  COORD_JEAN_JAHAN,
   calculerDistanceRoutiereArKm,
   resoudreDestinationMatch,
   geocoderAdresse,
@@ -32,6 +34,33 @@ const FICHIERS_CSV_DEFAUT = [
 
 const ANNEE_CIVILE_MIN = 2026;
 
+const CLUBS_FRAIS_KM = {
+  chapelaine: {
+    id: 'chapelaine',
+    nom: 'La Chapelaine Handball',
+    adresseDefaut: ADRESSE_COUTANCIERE_DEFAUT,
+    coordDefaut: COORD_COUTANCIERE,
+    libelleAdresseLabel: 'Adresse de départ (par défaut : La Coutancière — La Chapelle-sur-Erdre)',
+    libelleBoutonReset: 'La Coutancière',
+    villeSignature: 'La Chapelle-sur-Erdre',
+    contactEnvoi: 'P.A. Dewitte',
+    utiliseBanniereChapelaine: true,
+    logoPdf: null,
+  },
+  porterie: {
+    id: 'porterie',
+    nom: 'Porterie Handball',
+    adresseDefaut: ADRESSE_JEAN_JAHAN_DEFAUT,
+    coordDefaut: COORD_JEAN_JAHAN,
+    libelleAdresseLabel: 'Adresse de départ (par défaut : Salle Jean Jahan — Nantes)',
+    libelleBoutonReset: 'Salle Jean Jahan',
+    villeSignature: 'Nantes',
+    contactEnvoi: 'Grégoire Decamp',
+    utiliseBanniereChapelaine: false,
+    logoPdf: 'assets/img/logo-porterie-handball.png',
+  },
+};
+
 const etat = {
   deplacements: [],                    // Tous les matchs passés à l'extérieur (>= 2026, hors tournois/triangulaires)
   anneesDisponibles: [],               // Années civiles disponibles (>= 2026), triées décroissantes
@@ -40,9 +69,30 @@ const etat = {
   saisonsSelectionnees: new Set(),
   collectifsDisponiblesParSaison: new Map(),   // saison -> string[] triés
   collectifsSelectionnesParSaison: new Map(),  // saison -> Set<string>
+  clubSelectionne: 'chapelaine',
+  adressePersonnalisee: false,
   coordDepart: { ...COORD_COUTANCIERE },
   adresseDepart: ADRESSE_COUTANCIERE_DEFAUT,
 };
+
+/**
+ * Retourne la configuration du club bénéficiaire actuellement sélectionné.
+ * @returns {Object}
+ */
+function obtenirClubActif() {
+  return CLUBS_FRAIS_KM[etat.clubSelectionne] || CLUBS_FRAIS_KM.chapelaine;
+}
+
+/**
+ * Indique si l'adresse saisie correspond à l'une des adresses par défaut des clubs (ou est vide).
+ * @param {string} texte
+ * @returns {boolean}
+ */
+function estAdresseParDefaut(texte) {
+  const propre = (texte || '').trim();
+  if (!propre) return true;
+  return propre === ADRESSE_COUTANCIERE_DEFAUT || propre === ADRESSE_JEAN_JAHAN_DEFAUT;
+}
 
 /**
  * Normalise un texte sans accents ni casse pour les comparaisons métier.
@@ -899,6 +949,51 @@ function mettreAJourRecapitulatif() {
 }
 
 /**
+ * Applique la sélection du club bénéficiaire sur le formulaire, le bandeau d'alerte
+ * et l'adresse de départ (si aucune adresse personnalisée n'a été saisie).
+ * @param {string} idClub
+ */
+function appliquerClubSelectionne(idClub) {
+  etat.clubSelectionne = CLUBS_FRAIS_KM[idClub] ? idClub : 'chapelaine';
+  const club = obtenirClubActif();
+
+  const labelAdresse = document.getElementById('fkm-adresse-label');
+  const btnReset = document.getElementById('fkm-btn-reset-adresse');
+  const alerteContact = document.getElementById('fkm-alerte-contact');
+  const alerteClub = document.getElementById('fkm-alerte-club');
+
+  if (labelAdresse) labelAdresse.textContent = club.libelleAdresseLabel;
+  if (btnReset) {
+    btnReset.textContent = club.libelleBoutonReset;
+    btnReset.title = `Revenir à l'adresse de ${club.libelleBoutonReset}`;
+  }
+  if (alerteContact) alerteContact.textContent = club.contactEnvoi;
+  if (alerteClub) alerteClub.textContent = club.nom;
+
+  if (!etat.adressePersonnalisee) {
+    const inputAdresse = document.getElementById('fkm-adresse');
+    const statutAdresse = document.getElementById('fkm-adresse-statut');
+
+    if (inputAdresse) inputAdresse.value = club.adresseDefaut;
+    etat.adresseDepart = club.adresseDefaut;
+    etat.coordDepart = { ...club.coordDefaut };
+
+    if (statutAdresse) {
+      statutAdresse.textContent = `Point de départ actif : ${club.adresseDefaut}`;
+    }
+
+    etat.deplacements.forEach(d => {
+      d.kmAr = calculerDistanceRoutiereArKm(etat.coordDepart, d.coord);
+      d.kmPersonnalise = false;
+    });
+
+    afficherTableauDeplacements();
+  }
+
+  mettreAJourRecapitulatif();
+}
+
+/**
  * Recalcule toutes les distances A/R à partir d'une nouvelle adresse de départ.
  */
 async function recalculerDistancesDepuisAdresse() {
@@ -906,7 +1001,10 @@ async function recalculerDistancesDepuisAdresse() {
   const statutAdresse = document.getElementById('fkm-adresse-statut');
   const btnRecalculer = document.getElementById('fkm-btn-recalculer-adresse');
 
-  const texte = (inputAdresse?.value || '').trim() || ADRESSE_COUTANCIERE_DEFAUT;
+  const club = obtenirClubActif();
+  const texte = (inputAdresse?.value || '').trim() || club.adresseDefaut;
+  etat.adressePersonnalisee = !estAdresseParDefaut(texte);
+
   if (btnRecalculer) {
     btnRecalculer.disabled = true;
     btnRecalculer.textContent = 'Calcul…';
@@ -1019,9 +1117,22 @@ export function initialiserFraisKm() {
   }).join('');
 
   // 2. Écouteurs de formulaire
-  ['fkm-nom', 'fkm-prenom', 'fkm-immatriculation', 'fkm-adresse'].forEach(id => {
+  ['fkm-nom', 'fkm-prenom', 'fkm-immatriculation'].forEach(id => {
     document.getElementById(id)?.addEventListener('input', mettreAJourRecapitulatif);
   });
+
+  document.getElementById('fkm-adresse')?.addEventListener('input', e => {
+    etat.adressePersonnalisee = !estAdresseParDefaut(e.target.value);
+    mettreAJourRecapitulatif();
+  });
+
+  const selectClub = document.getElementById('fkm-club-select');
+  if (selectClub) {
+    appliquerClubSelectionne(selectClub.value);
+    selectClub.addEventListener('change', e => {
+      appliquerClubSelectionne(e.target.value);
+    });
+  }
 
   selectVehicule.addEventListener('change', () => {
     afficherTableauDeplacements();
@@ -1040,7 +1151,9 @@ export function initialiserFraisKm() {
 
   document.getElementById('fkm-btn-reset-adresse')?.addEventListener('click', () => {
     const inputAdresse = document.getElementById('fkm-adresse');
-    if (inputAdresse) inputAdresse.value = ADRESSE_COUTANCIERE_DEFAUT;
+    const club = obtenirClubActif();
+    etat.adressePersonnalisee = false;
+    if (inputAdresse) inputAdresse.value = club.adresseDefaut;
     recalculerDistancesDepuisAdresse();
   });
 
@@ -1126,10 +1239,11 @@ export function initialiserFraisKm() {
       const coches = obtenirDeplacementsCoches();
       if (coches.length === 0) return;
 
+      const club = obtenirClubActif();
       const nom = (document.getElementById('fkm-nom')?.value || '').trim();
       const prenom = (document.getElementById('fkm-prenom')?.value || '').trim();
       const immatriculation = (document.getElementById('fkm-immatriculation')?.value || '').trim();
-      const adresse = (document.getElementById('fkm-adresse')?.value || '').trim() || ADRESSE_COUTANCIERE_DEFAUT;
+      const adresse = (document.getElementById('fkm-adresse')?.value || '').trim() || club.adresseDefaut;
       const idVehicule = selectVehicule.value || 'voiture-5cv';
       const estElectrique = Boolean(document.getElementById('fkm-electrique')?.checked);
 
@@ -1145,6 +1259,7 @@ export function initialiserFraisKm() {
 
       try {
         await genererDocumentAbandonPdf({
+          club,
           saison: saisonPdf,
           anneeCivile: etat.anneeSelectionnee,
           nom,

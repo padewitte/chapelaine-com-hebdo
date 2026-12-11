@@ -10,6 +10,13 @@ export const COORD_COUTANCIERE = {
   lon: -1.5439,
 };
 
+export const ADRESSE_JEAN_JAHAN_DEFAUT = 'Salle Jean Jahan, 509 route de Saint-Joseph de la Porterie, 44300 Nantes';
+
+export const COORD_JEAN_JAHAN = {
+  lat: 47.2695,
+  lon: -1.5165,
+};
+
 // Référentiel des clubs adverses par numéro fédéral ("Num rec")
 export const CLUBS_GEO_PAR_NUM = {
   '5335063': { ville: 'Pacé', cp: '35740', salle: 'Complexe Sportif Chasseboeuf', lat: 48.1483, lon: -1.7736 },
@@ -161,8 +168,12 @@ export function resoudreDestinationMatch(infosMatch) {
  */
 export async function geocoderAdresse(adresse) {
   const texte = (adresse || '').trim();
-  if (!texte || texte.toLowerCase().includes('coutanciere') || texte.toLowerCase().includes('coutancière')) {
+  const min = texte.toLowerCase();
+  if (!texte || min.includes('coutanciere') || min.includes('coutancière')) {
     return { ...COORD_COUTANCIERE, label: ADRESSE_COUTANCIERE_DEFAUT };
+  }
+  if (min.includes('jean jahan')) {
+    return { ...COORD_JEAN_JAHAN, label: ADRESSE_JEAN_JAHAN_DEFAUT };
   }
 
   try {

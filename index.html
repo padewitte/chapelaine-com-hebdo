@@ -194,6 +194,13 @@
         <div class="fkm-card">
           <div class="section-title">1. Bénévole déclarant &amp; Véhicule (Barème officiel de l'État)</div>
           <div class="fkm-form-grid">
+            <div class="fkm-field fkm-field--full">
+              <label for="fkm-club-select">Club bénéficiaire de l'abandon de frais *</label>
+              <select id="fkm-club-select">
+                <option value="chapelaine" selected>La Chapelaine Handball</option>
+                <option value="porterie">Porterie Handball</option>
+              </select>
+            </div>
             <div class="fkm-field">
               <label for="fkm-nom">Nom *</label>
               <input type="text" id="fkm-nom" placeholder="Ex : DUPONT" autocomplete="family-name">
@@ -217,7 +224,7 @@
               </label>
             </div>
             <div class="fkm-field fkm-field--full">
-              <label for="fkm-adresse">Adresse de départ (par défaut : La Coutancière — La Chapelle-sur-Erdre)</label>
+              <label for="fkm-adresse" id="fkm-adresse-label">Adresse de départ (par défaut : La Coutancière — La Chapelle-sur-Erdre)</label>
               <div class="fkm-adresse-row">
                 <input type="text" id="fkm-adresse" value="La Coutancière, Allée des Favrières, 44240 La Chapelle-sur-Erdre">
                 <button type="button" class="fkm-btn-secondary" id="fkm-btn-recalculer-adresse">
@@ -326,10 +333,10 @@
           <div class="fkm-alert-envoi-icon">⚠️</div>
           <div class="fkm-alert-envoi-body">
             <strong>Action obligatoire après téléchargement :</strong> ce document doit être
-            <strong>signé</strong> et <strong>envoyé au club (P.A. Dewitte par mail ou message),</strong> 
-            accompagné du <strong>scan de votre carte grise.</strong>
+            <strong>signé</strong> et <strong>envoyé au club (<span id="fkm-alerte-contact">P.A. Dewitte</span> par mail ou message)</strong>,
+            accompagné du <strong>scan de votre carte grise</strong>.
             <div class="fkm-alert-envoi-disclaimer">
-              Le club La Chapelaine Handball ne prend aucune responsabilité et ne peut être tenu responsable d'un mauvais usage de ce document pour la déclaration fiscale.
+              Le club <span id="fkm-alerte-club">La Chapelaine Handball</span> ne prend aucune responsabilité et ne peut être tenu responsable d'un mauvais usage de ce document pour la déclaration fiscale.
             </div>
           </div>
         </div>
