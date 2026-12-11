@@ -143,7 +143,7 @@ super-chapelaine/
 │   └── modele-attestation-de-paiement/
 │
 ├── mail/                   ← Scripts utilitaires autonomes (mails)
-├── matchs/                 ← Jeux d'essai CSV GestHand
+├── assets/csv/             ← Exports CSV GestHand centralisés
 ├── docs/                   ← Documentation détaillée
 │   ├── architecture.md     ← Architecture avec diagrammes Mermaid
 │   ├── com-hebdo.md        ← Spécification fonctionnelle et technique Com' Hebdo
