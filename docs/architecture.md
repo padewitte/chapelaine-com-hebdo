@@ -110,9 +110,9 @@ flowchart LR
     CSV_CLUB["CSV GestHand<br/>(assets/csv/ ou import)"]
     GEO_REF["distances-clubs.js<br/>Référentiel 66 clubs & API Adresse"]
     BAREME["bareme-etat.js<br/>Barème fiscal État & +20 % élec."]
-    MODELE["Visuels officiels<br/>en-tête & pied de page"]
+    MODELE["Visuels officiels<br/>La Chapelaine HB / Porterie HB"]
 
-    CSV_CLUB --> APP_FKM["frais-km-app.js<br/>Année civile ≥ 2026, saisons sept.–juin<br/>hors tournois/triang. & catégories jeunes"]
+    CSV_CLUB --> APP_FKM["frais-km-app.js<br/>Choix club, année ≥ 2026, saisons sept.–juin<br/>hors tournois/triang. & catégories jeunes"]
     GEO_REF --> APP_FKM
     BAREME --> APP_FKM
 
@@ -178,10 +178,10 @@ super-chapelaine/
 │   │   ├── google-sheets.js    ← Export Google Sheets API (couleurs & légendes)
 │   │   └── google-config.js    ← Identifiants OAuth Google (non versionné)
 │   └── frais-km/               ← Module Frais kilométriques & Abandon de frais
-│       ├── frais-km-app.js     ← Contrôleur (année ≥ 2026, saisons, catégories/poules, matchs ext.)
+│       ├── frais-km-app.js     ← Contrôleur (club bénéficiaire, année ≥ 2026, saisons, catégories/poules)
 │       ├── bareme-etat.js      ← Barème kilométrique officiel de l'État
-│       ├── distances-clubs.js  ← Référentiel communes/salles, géocodage & distances A/R
-│       └── generateur-abandon-pdf.js  ← Génération PDF (.pdf) conforme art. 200 CGI (saison, année & alerte envoi)
+│       ├── distances-clubs.js  ← Référentiel communes/salles, départs clubs, géocodage & distances A/R
+│       └── generateur-abandon-pdf.js  ← Génération PDF (.pdf) adaptée au club (La Chapelaine / Porterie)
 │
 ├── css/                        ← Styles natifs
 │   └── style.css               ← Styles globaux et par module (variables CSS :root)
