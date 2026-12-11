@@ -20,6 +20,8 @@ import {
 import { genererDocumentAbandonFrais } from './generateur-abandon-docx.js';
 
 const FICHIERS_CSV_DEFAUT = [
+  'assets/csv/2026-07-01_export-0.csv',
+  'assets/csv/2026-07-01_export-1.csv',
   'assets/csv/2026-11-23_export-0.csv',
   'assets/csv/2026-11-23_export-1.csv',
   'assets/csv/2026-11-23_export-2.csv',
