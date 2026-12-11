@@ -110,15 +110,15 @@ flowchart LR
     CSV_CLUB["CSV GestHand<br/>(assets/csv/ ou import)"]
     GEO_REF["distances-clubs.js<br/>Référentiel 66 clubs & API Adresse"]
     BAREME["bareme-etat.js<br/>Barème fiscal État & +20 % élec."]
-    MODELE["Modèle DOCX<br/>abandon de frais"]
+    MODELE["Visuels officiels<br/>en-tête & pied de page"]
 
-    CSV_CLUB --> APP_FKM["frais-km-app.js<br/>Filtrage matchs passés extérieur<br/>& sélection multi-collectifs"]
+    CSV_CLUB --> APP_FKM["frais-km-app.js<br/>Année civile ≥ 2026, saisons sept.–juin<br/>hors tournois/triang. & catégories jeunes"]
     GEO_REF --> APP_FKM
     BAREME --> APP_FKM
 
-    APP_FKM --> GEN_FKM["generateur-abandon-docx.js<br/>PizZip + Docxtemplater"]
+    APP_FKM --> GEN_FKM["generateur-abandon-pdf.js<br/>jsPDF + jsPDF-AutoTable"]
     MODELE --> GEN_FKM
-    GEN_FKM --> DOCX_OUT["📄 Déclaration Word (.docx)<br/>conforme BOI-IR-RICI-250-20"]
+    GEN_FKM --> DOCX_OUT["📄 Déclaration PDF (.pdf)<br/>conforme BOI-IR-RICI-250-20"]
 
     style CSV_CLUB fill:#fc5,stroke:#333,color:#333
     style MODELE fill:#fc5,stroke:#333,color:#333
@@ -146,7 +146,7 @@ Chaque module et capacité du code source est couvert par une spécification pri
 | `com-hebdo/planning-kifekoi` | `openspec/specs/com-hebdo/planning-kifekoi/spec.md` | `js/com-hebdo/data-cleaner.js`, `kifekoi-renderer.js` |
 | `com-hebdo/visuels-reseaux-sociaux` | `openspec/specs/com-hebdo/visuels-reseaux-sociaux/spec.md` | `js/com-hebdo/data-cleaner.js`, `visuel-renderer.js` |
 | `com-hebdo/export-google-sheets` | `openspec/specs/com-hebdo/export-google-sheets/spec.md` | `js/com-hebdo/google-sheets.js`, `google-config.js` |
-| `frais-km/abandon-frais` | `openspec/specs/frais-km/abandon-frais/spec.md` | `js/frais-km/frais-km-app.js`, `bareme-etat.js`, `distances-clubs.js`, `generateur-abandon-docx.js` |
+| `frais-km/abandon-frais` | `openspec/specs/frais-km/abandon-frais/spec.md` | `js/frais-km/frais-km-app.js`, `bareme-etat.js`, `distances-clubs.js`, `generateur-abandon-pdf.js` |
 
 ---
 
@@ -178,10 +178,10 @@ super-chapelaine/
 │   │   ├── google-sheets.js    ← Export Google Sheets API (couleurs & légendes)
 │   │   └── google-config.js    ← Identifiants OAuth Google (non versionné)
 │   └── frais-km/               ← Module Frais kilométriques & Abandon de frais
-│       ├── frais-km-app.js     ← Contrôleur (collectifs, matchs passés ext., récap)
+│       ├── frais-km-app.js     ← Contrôleur (année ≥ 2026, saisons, catégories/poules, matchs ext.)
 │       ├── bareme-etat.js      ← Barème kilométrique officiel de l'État
 │       ├── distances-clubs.js  ← Référentiel communes/salles, géocodage & distances A/R
-│       └── generateur-abandon-docx.js ← Génération Word (.docx) conforme art. 200 CGI
+│       └── generateur-abandon-pdf.js  ← Génération PDF (.pdf) conforme art. 200 CGI (saison, année & alerte envoi)
 │
 ├── css/                        ← Styles natifs
 │   └── style.css               ← Styles globaux et par module (variables CSS :root)
@@ -189,7 +189,7 @@ super-chapelaine/
 ├── ressources/                 ← Données et modèles
 │   ├── attestation-de-paiement/← Fichiers de référence pour les attestations
 │   ├── modele-attestation-de-paiement/
-│   └── frais-km/               ← Modèle Word officiel d'abandon de frais
+│   └── frais-km/               ← En-tête et pied de page officiels pour l'abandon de frais PDF
 │
 ├── assets/csv/                 ← Exports CSV GestHand centralisés
 ├── mail/                       ← Scripts utilitaires d'envoi de mail (hors SPA)

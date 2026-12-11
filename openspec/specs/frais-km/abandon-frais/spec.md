@@ -6,16 +6,57 @@ Cette capacité définit le module de gestion des déplacements et de générati
 
 ## Requirements
 
+### Requirement: Filtrage par année civile fiscale à partir de 2026
+Le module `Frais km` SHALL exclure toute rencontre antérieure au 1er janvier 2026. Si une seule année civile (`>= 2026`) est disponible, elle est sélectionnée automatiquement ; si plusieurs années civiles (`>= 2026`) sont disponibles, le système MUST demander à l'utilisateur de choisir l'année civile de l'attestation avant d'afficher ses saisons, collectifs et déplacements.
+
+#### Scenario: Exclusion des matchs antérieurs à 2026 et sélection automatique sur une seule année
+- **WHEN** les fichiers CSV contiennent des matchs en `2025` et en `2026` uniquement
+- **THEN** les matchs de `2025` sont exclus et l'année civile `2026` est sélectionnée automatiquement sans afficher de sélecteur d'année supplémentaire
+
+#### Scenario: Choix explicite de l'année civile lorsque plusieurs années sont disponibles
+- **WHEN** les fichiers CSV contiennent des matchs passés en `2026` et en `2027`
+- **THEN** le système affiche un sélecteur d'année civile (`2026`, `2027`) et impose ce choix avant d'afficher les saisons/déplacements correspondants et d'autoriser la génération PDF
+
+### Requirement: Gestion et filtrage multi-saisons des déplacements (septembre à juin)
+Le module `Frais km` SHALL rattacher chaque rencontre à une saison sportive de septembre à juin (`N/(N+1)` de septembre à décembre, `(N-1)/N` de janvier à juin), ignorer juillet et août, et proposer des puces multi-saisons cumulables (la plus récente active par défaut) où chaque saison active expose sa propre sélection indépendante de collectifs.
+
+#### Scenario: Rattachement d'un match à sa saison sportive et exclusion de la trêve estivale
+- **WHEN** les CSV contiennent des matchs de novembre 2025, mars 2026, juillet 2026 et octobre 2026
+- **THEN** les matchs de novembre 2025 et mars 2026 sont rattachés à `2025/2026`, ceux d'octobre 2026 à `2026/2027`, et ceux de juillet 2026 sont ignorés
+
+#### Scenario: Filtrage cumulable par saisons
+- **WHEN** le module `Frais km` est initialisé avec les saisons `2025/2026` et `2026/2027`, puis que l'utilisateur active les deux puces de saison
+- **THEN** seule `2026/2027` est active par défaut au chargement, puis l'activation conjointe de `2025/2026` affiche les groupes de collectifs des deux saisons
+
+#### Scenario: Sélection de collectifs indépendants par saison
+- **WHEN** l'utilisateur active `2025/2026` et `2026/2027`, sélectionne `U12M` pour `2025/2026` et `U14M` pour `2026/2027`
+- **THEN** seuls les matchs `U12M` de `2025/2026` et `U14M` de `2026/2027` sont affichés, sans inclure `U14M` de `2025/2026` ni `U12M` de `2026/2027`
+
+### Requirement: Exclusion des tournois et triangulaires dans le module Frais km
+Dans le module `Frais km` uniquement, le système SHALL exclure les tournois École de hand, les tournois de détection et les triangulaires (y compris les triangulaires de coupe), tout en conservant les tours de Coupe Pays de la Loire dont le libellé de poule contient le mot « tournoi ».
+
+#### Scenario: Exclusion des tournois de détection, École de hand et triangulaires
+- **WHEN** les fichiers CSV contiennent des matchs de `tournois de detection`, d'`ecole de hand` et de `TRIANGULAIRE 4` en coupe
+- **THEN** aucun de ces matchs n'apparaît dans les collectifs ni dans le tableau de `Frais km`, sans modifier le comportement de `Com Hebdo`
+
+#### Scenario: Maintien d'un quart de finale de Coupe Pays de la Loire nommé tournoi
+- **WHEN** les fichiers CSV contiennent un match dont la compétition est `coupe pays de la loire regionale feminine` et la poule `COUPE PDLL FEM REGION ; 1/4 FINALE TOURNOI 1`
+- **THEN** ce match est conservé et affiché dans `Frais km`
+
 ### Requirement: Chargement des matchs et sélection multi-collectifs dans l'onglet des déplacements
-Dans l'onglet des déplacements (`#module-frais-km`), le système SHALL charger automatiquement à son initialisation les CSV GestHand configurés par défaut (tout en permettant l'import manuel de fichiers CSV supplémentaires) et proposer un sélecteur multi-collectifs ordonné des catégories les plus jeunes aux plus anciennes (`U11` à `U19`, puis `SF` et `SM`).
+Dans l'onglet des déplacements (`#module-frais-km`), le système SHALL charger les CSV GestHand par défaut (et permettre l'import manuel), afficher les puces par saison active (jeunes regroupés `U11F`–`U19M`, Séniors séparés `SF-1`…`SM-4`), et afficher dans le tableau le collectif ou la poule (pour les Séniors, la poule ou la coupe plutôt que `SF-1`…`SM-4`), notre équipe et la coupe.
 
 #### Scenario: Chargement automatique des exports du club et affichage des collectifs
 - **WHEN** le module `Frais km` est initialisé
-- **THEN** le système charge les fichiers `assets/csv/2026-07-01_export-0.csv`, `assets/csv/2026-07-01_export-1.csv`, `assets/csv/2026-11-23_export-0.csv`, `assets/csv/2026-11-23_export-1.csv`, `assets/csv/2026-11-23_export-2.csv`, `assets/csv/2026-11-23_export-3.csv`, `assets/csv/2026-11-23_export-4.csv` et `assets/csv/2026-11-23_export-5.csv`, puis propose les collectifs ayant des matchs sous forme de puces sélectionnables triées par catégorie d'âge croissante
+- **THEN** le système charge les fichiers `assets/csv/2026-07-01_export-0.csv`, `assets/csv/2026-07-01_export-1.csv`, `assets/csv/2026-11-23_export-0.csv`, `assets/csv/2026-11-23_export-1.csv`, `assets/csv/2026-11-23_export-2.csv`, `assets/csv/2026-11-23_export-3.csv`, `assets/csv/2026-11-23_export-4.csv` et `assets/csv/2026-11-23_export-5.csv`, puis propose pour chaque saison active de l'année civile sélectionnée ses puces regroupées par catégorie pour les jeunes (`U11F`…`U19M`) et distinctes pour les Séniors (`SF-1`, `SF-2`, `SM-1` à `SM-4`), triées par âge croissant
 
 #### Scenario: Sélection d'un ou plusieurs collectifs
-- **WHEN** l'utilisateur clique sur un ou plusieurs collectifs (par exemple `U14M-1` et `SM-1`)
-- **THEN** la liste des déplacements affichée est filtrée pour ne présenter que les matchs de ces collectifs
+- **WHEN** l'utilisateur clique sur une ou plusieurs puces au sein d'une ou plusieurs saisons actives (par exemple `U12M` en `2025/2026` et `U14M` en `2026/2027`)
+- **THEN** la liste des déplacements affichée est filtrée pour ne présenter que les matchs correspondant aux couples `(saison, collectif)` sélectionnés dans l'année civile active
+
+#### Scenario: Identification du collectif jouant chaque match dans le tableau
+- **WHEN** l'utilisateur sélectionne la puce `U15F` ou une puce Sénior (ex. `SF-1`, `SM-2`)
+- **THEN** chaque déplacement affiche dans la colonne « Collectif » le collectif/poule (`U15F D1`, `U15F-1` pour les jeunes ; la poule telle que `HONFPL; POULE B` ou `1DTM - POULE BASSE B` ou le tour de coupe plutôt que `SF-1`/`SM-2` pour les Séniors) accompagné du nom court de notre équipe (`La Chapelaine`, `Porterie`, `HBC Gesvres`…)
 
 ### Requirement: Filtrage exclusif des matchs à l'extérieur et dans le passé avec sélection des participations
 Le système SHALL afficher uniquement les rencontres jouées à l'extérieur (`estDomicile === false`) et dont la date est strictement antérieure à la date du jour, et permettre à l'utilisateur de cocher les rencontres auxquelles il a participé.
@@ -46,23 +87,26 @@ Le système SHALL permettre à l'utilisateur de choisir le type et la puissance 
 - **WHEN** l'utilisateur sélectionne un total de déplacements de `200 km` avec une voiture `5 CV` thermique, puis coche l'option `Véhicule 100 % électrique (+20 %)`
 - **THEN** le montant calculé passe de `127,20 €` ($200 \times 0,636\text{ €}$) à `152,64 €` ($200 \times 0,636 \times 1,20\text{ €}$)
 
-### Requirement: Génération du document Word officiel d'abandon de frais conforme à l'article 200 du CGI
-Une fois le nom, le prénom, l'immatriculation, l'adresse et les matchs cochés renseignés, le système SHALL générer et télécharger un document Word (`.docx`) doté de l'en-tête et du pied de page officiels de La Chapelaine Handball et comportant le tableau détaillé des déplacements ainsi que la déclaration expresse de renonciation au remboursement conforme à l'article 200 du CGI et au `BOI-IR-RICI-250-20`.
+### Requirement: Génération du document PDF officiel d'abandon de frais conforme à l'article 200 du CGI
+Une fois le nom, le prénom, l'immatriculation, l'adresse et les matchs cochés renseignés, le système SHALL générer un document PDF (`.pdf`) sobre en tons gris, doté de l'en-tête et du pied de page du club, conforme à l'article 200 du CGI et au `BOI-IR-RICI-250-20`, avec l'année civile, les saisons, la poule pour les Séniors, notre équipe et le barème.
 
-#### Scenario: Téléchargement du document Word d'abandon de frais
-- **WHEN** l'utilisateur a renseigné ses nom, prénom, immatriculation, adresse, sélectionné au moins un match passé à l'extérieur et cliqué sur le bouton de génération Word
-- **THEN** un fichier `.docx` avec l'en-tête officielle du club est téléchargé, contenant l'identité du bénévole, les caractéristiques et l'immatriculation du véhicule, le détail horodaté des trajets (date, collectif, adversaire, lieu, km A/R), le montant total évalué au barème officiel de l'État, la mention expresse d'abandon en tant que don à La Chapelaine Handball (art. 200 du CGI / `BOI-IR-RICI-250-20`) et les cadres de signature
+#### Scenario: Téléchargement du document PDF d'abandon de frais
+- **WHEN** l'utilisateur a renseigné ses nom, prénom, immatriculation, adresse, sélectionné des déplacements sur une année civile (ex. `2026`, couvrant `2025/2026` et `2026/2027`) et cliqué sur le bouton de génération PDF
+- **THEN** un fichier `.pdf` sobre en tons gris avec l'en-tête et le pied de page officiels du club est téléchargé, contenant les saisons et l'année civile (ex. `2025/2026 & 2026/2027 — Année civile 2026`), l'identité du bénévole, le véhicule, le détail des trajets (date, collectif/poule et notre équipe, adversaire, lieu, km A/R), les montants, la mention BOI-IR-RICI-250-20 et les cadres de signature
 
-### Requirement: Synchronisation de l'import CSV et dédoublonnage des tournois sur une même journée
-Le module `Frais km` SHALL fusionner les lots CSV chargés par défaut ou importés manuellement (y compris ceux importés depuis la zone d'import de l'onglet `Com Hebdo`), dédoublonner les rencontres par `code renc`, et regrouper en un seul déplacement aller-retour toutes les rencontres d'un même tournoi de détection jouées par un même collectif à la même date et dans la même poule (`<collectif>::<date>::<num poule>`).
+### Requirement: Alerte d'envoi obligatoire au club et clause de non-responsabilité fiscale
+Le module `Frais km` SHALL afficher un bandeau d'alerte très visible dans l'interface rappelant que le document doit être signé et envoyé au club (P.A. Dewitte par mail ou message) avec le scan de la carte grise, et que le club décline toute responsabilité en cas de mauvais usage pour la déclaration fiscale.
 
-#### Scenario: Tournoi de détection comportant plusieurs rencontres le même jour
-- **WHEN** les fichiers CSV contiennent plusieurs matchs passés à l'extérieur le même jour pour un collectif engagé dans une poule de tournoi de détection
-- **THEN** un seul déplacement aller-retour est affiché dans la liste pour cette journée de tournoi avec le libellé `Tournoi (<Club recevant>)`
+#### Scenario: Affichage du bandeau d'alerte dans l'interface
+- **WHEN** l'utilisateur consulte l'onglet `Frais km`
+- **THEN** le bandeau d'alerte bien visible indique explicitement que le document signé et le scan de la carte grise doivent être transmis à P.A. Dewitte (mail ou message) et que La Chapelaine Handball ne prend aucune responsabilité en cas de mauvais usage fiscal, sans encombrer le PDF généré
+
+### Requirement: Synchronisation de l'import CSV et dédoublonnage des rencontres
+Le module `Frais km` SHALL fusionner les lots CSV chargés par défaut ou importés manuellement (y compris depuis la zone d'import de l'onglet `Com Hebdo`) et dédoublonner les rencontres par `code renc`.
 
 #### Scenario: Import de fichiers CSV depuis l'onglet Com Hebdo
 - **WHEN** l'utilisateur sélectionne de nouveaux fichiers CSV via le sélecteur de fichiers de l'onglet `Com Hebdo`
-- **THEN** la liste des déplacements passés à l'extérieur et les puces de collectifs de l'onglet `Frais km` sont automatiquement mises à jour avec ces fichiers
+- **THEN** la liste des déplacements passés à l'extérieur, les puces de saisons et les puces de collectifs de l'onglet `Frais km` sont automatiquement mises à jour avec ces fichiers
 
 ### Requirement: Résolution géographique hybride et calcul routier déterministe hors-ligne
 Pour chaque déplacement à l'extérieur, le système SHALL résoudre la commune, la salle et les coordonnées GPS du club recevant en croisant les CSV Programme (`code renc` puis `Num rec`) avec le référentiel embarqué `CLUBS_GEO_PAR_NUM`, calculer la distance routière aller-retour via la distance de Haversine majorée du coefficient routier `1,28` et doublée (minimum `4 km` A/R), et assurer un repli hors-ligne sur La Coutancière si `api-adresse.data.gouv.fr` est injoignable.
@@ -80,4 +124,4 @@ Lors du calcul du montant total de l'abandon de frais sur la distance totale ann
 
 #### Scenario: Affichage de la réduction d'impôt estimée à 66 %
 - **WHEN** le montant total de l'abandon de frais évalué au barème officiel s'élève à `127,20 €`
-- **THEN** le récapitulatif affiche un abandon de frais de `127,20 €` et une réduction d'impôt estimée (66 %) de `83,95 €`, tous deux repris dans le document Word généré
+- **THEN** le récapitulatif affiche un abandon de frais de `127,20 €` et une réduction d'impôt estimée (66 %) de `83,95 €`, tous deux repris dans le document PDF généré
